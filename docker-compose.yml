@@ -1,0 +1,85 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: salesqa
+      POSTGRES_USER: salesqa
+      POSTGRES_PASSWORD: salesqa
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U salesqa -d salesqa"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  chroma:
+    image: chromadb/chroma:1.0.12
+    environment:
+      IS_PERSISTENT: "TRUE"
+      PERSIST_DIRECTORY: /data
+    ports:
+      - "8001:8000"
+    volumes:
+      - chroma_data:/data
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://salesqa:salesqa@postgres:5432/salesqa
+      REDIS_URL: redis://redis:6379/0
+      CHROMA_URL: http://chroma:8000
+      UPLOAD_DIR: /app/backend/data/uploads
+    ports:
+      - "8000:8000"
+    volumes:
+      - uploads:/app/backend/data/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      chroma:
+        condition: service_started
+  worker:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    command: ["celery", "-A", "app.workers.celery_app.celery_app", "worker", "--loglevel=info"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://salesqa:salesqa@postgres:5432/salesqa
+      REDIS_URL: redis://redis:6379/0
+      CHROMA_URL: http://chroma:8000
+      UPLOAD_DIR: /app/backend/data/uploads
+    volumes:
+      - uploads:/app/backend/data/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: http://localhost:8000/api/v1
+    ports:
+      - "5173:80"
+    depends_on:
+      - api
+volumes:
+  postgres_data:
+  chroma_data:
+  redis_data:
+  uploads:
