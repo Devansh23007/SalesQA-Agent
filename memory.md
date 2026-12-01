@@ -242,9 +242,13 @@ Implementation snapshot (2026-12-01):
   services, sample synthetic content, README, `.env.example`, `.gitignore`,
   and CI workflow have since been added.
 - Phase 0: local skeleton, health/readiness routes, Compose services, and
-  startup docs exist. Git repository initialization failed because the
-  workspace `.git` path is read-only, so no local branches, commits,
-  remote, or GitHub repository were created.
+  startup docs exist. The repository is on local branch
+  `feature/project-foundation` with commit `22accce`; local `develop` was
+  created from `main`, and the missing remote `develop` branch was created
+  from `origin/main`. The attempt to push the feature branch was rejected
+  by the automatic approval review because publishing the complete
+  project payload to GitHub was not explicitly approved. No feature PR or
+  merge was made.
 - Phase 1: FastAPI settings, SQLAlchemy entities, Alembic initial
   migration, Argon2 password hashing, JWT auth, roles, admin user/team/
   representative APIs, and consistent API errors are implemented.
