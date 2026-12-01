@@ -1,0 +1,13 @@
+{
+  "call_id": "SYNTHETIC_DEMO_001",
+  "source_type": "transcript",
+  "language": "en",
+  "segments": [
+    {"segment_id":"SEG_0001","speaker_role":"sales_rep","speaker_label":"Sales Rep","text":"Good morning, this is Alex from Example Sales. What would you like to improve in your current follow-up process?"},
+    {"segment_id":"SEG_0002","speaker_role":"customer","speaker_label":"Customer","text":"Our team forgets to call back some interested leads."},
+    {"segment_id":"SEG_0003","speaker_role":"sales_rep","speaker_label":"Sales Rep","text":"It sounds like timely follow-up is the main issue. Is that right?"},
+    {"segment_id":"SEG_0004","speaker_role":"customer","speaker_label":"Customer","text":"Yes, that is right."},
+    {"segment_id":"SEG_0005","speaker_role":"sales_rep","speaker_label":"Sales Rep","text":"Our sample service can organize follow-up tasks for a small sales team. I do not have verified pricing details, so I can confirm those in a follow-up."}
+  ],
+  "metadata": {"dataset_type":"synthetic demonstration; not a performance evaluation set"}
+}

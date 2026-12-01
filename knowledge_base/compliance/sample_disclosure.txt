@@ -1,0 +1,3 @@
+Synthetic demo compliance guidance
+
+This document is fictional and is not legal advice. If a configured call recording disclosure is required by the organization, the representative should use the exact approved wording supplied by the organization's policy owner. Missing or uncertain disclosure evidence must be routed to an authorized human reviewer as a potential flag.

@@ -1,0 +1,3 @@
+Synthetic demo product reference — Sample Service
+
+This is fictional portfolio-demo content. Sample Service provides a configurable workspace for small sales teams to organize follow-up tasks. Availability, price, integrations, security certifications, and service levels are not specified by this demo reference. Do not claim those details without an approved source.

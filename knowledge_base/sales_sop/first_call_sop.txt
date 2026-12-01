@@ -1,0 +1,3 @@
+Synthetic demo SOP — First conversation
+
+Ask the customer what outcome they want before describing a product. Summarize the stated need in plain language and ask the customer to confirm or correct the summary. Explain only product capabilities found in the current approved product reference. If an answer is not available, say that it needs confirmation and offer a follow-up.
