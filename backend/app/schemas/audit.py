@@ -39,6 +39,10 @@ class AuditResult(BaseModel):
     model: str | None = None
     prompt_version: str = "audit-v1"
     review_status: str = "draft"
+    latency_ms: int | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    estimated_cost_usd: float | None = None
 
 
 class CriterionDefinition(BaseModel):

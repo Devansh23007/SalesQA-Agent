@@ -6,6 +6,7 @@ from langgraph.graph import END, START, StateGraph
 from app.rag.store import retrieve
 from app.schemas.audit import AuditResult, ScorecardDefinition
 from app.schemas.transcript import CanonicalTranscript
+from app.core.config import settings
 from app.services.auditing import evaluate, without_provider
 from app.services.feedback import build_feedback
 from app.services.scoring import calculate_overall
@@ -38,12 +39,10 @@ def retrieval(state: AuditState) -> AuditState:
 
 
 def auditing(state: AuditState) -> AuditState:
-    try:
-        result = evaluate(state["transcript"], state["scorecard_id"], state["version"], state["definition"], state.get("sources", []))
-    except RuntimeError as exc:
-        if "not configured" not in str(exc):
-            raise
+    if settings.llm_provider == "none":
         result = without_provider(state["transcript"], state["scorecard_id"], state["version"], state["definition"])
+    else:
+        result = evaluate(state["transcript"], state["scorecard_id"], state["version"], state["definition"], state.get("sources", []))
     return {"result": result}
 
 
@@ -73,12 +72,21 @@ audit_graph = builder.compile()
 
 
 def run_audit_workflow(transcript: CanonicalTranscript, scorecard_id: str, version: int, definition: ScorecardDefinition,
-                       on_node: Callable[[str], None] | None = None, rules: list[dict] | None = None):
+                       on_node: Callable[[str, str], None] | None = None, rules: list[dict] | None = None):
     state: AuditState = {"transcript": transcript, "scorecard_id": scorecard_id, "version": version,
                          "definition": definition, "rules": rules or []}
-    for update in audit_graph.stream(state, stream_mode="updates"):
-        for node_name, delta in update.items():
-            state.update(delta)
-            if on_node:
-                on_node(node_name)
+    node_order = ("normalize", "retrieve", "audit", "validate", "compliance", "feedback")
+    completed: set[str] = set()
+    try:
+        for update in audit_graph.stream(state, stream_mode="updates"):
+            for node_name, delta in update.items():
+                state.update(delta)
+                completed.add(node_name)
+                if on_node:
+                    on_node(node_name, "completed")
+    except Exception:
+        if on_node:
+            next_node = next((name for name in node_order if name not in completed), "workflow")
+            on_node(next_node, "failed")
+        raise
     return state["result"], state["feedback"], state.get("sources", []), state.get("flags", [])

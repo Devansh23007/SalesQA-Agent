@@ -235,7 +235,7 @@ unmeasured accuracy.
 
 ## 14. Current implementation status
 
-Implementation snapshot (2026-12-01):
+Implementation snapshot (2026-12-02):
 
 - The workspace began with the six product specification documents and
   no application source. A local backend, React frontend, Docker Compose
@@ -263,32 +263,46 @@ Implementation snapshot (2026-12-01):
   and approved-only retrieval are implemented.
 - Phase 5: versioned scorecards, provider adapters, evidence/source
   validation, deterministic totals, and persisted draft audits are
-  implemented. The starter scorecard is illustrative. LLM provider keys
-  are not configured by default.
+  implemented. Groq is configured locally in the ignored `.env` using
+  `openai/gpt-oss-120b`; do not copy or display the secret key. The
+  committed `.env.example` has an empty key.
 - Phase 6: versioned exact-phrase compliance rules, potential flags,
   flag review, reviewer score changes/history, and evidence-based
   coaching summaries are implemented. The feedback generator is
   deterministic; no model-identified compliance path is configured.
-- Phase 7: LangGraph nodes run normalization, retrieval, audit,
-  validation, and feedback. The audit call is synchronous; per-node
-  persistence, bounded graph retries, and async audit job status remain
+- Phase 7: audits are queued asynchronously. Jobs persist idempotency
+  keys, fingerprints, node state per attempt, retry counts, task IDs,
+  timestamps, failure state, and audit linkage. Duplicate requests return
+  the same job; retries are bounded for transient failures, with manual
+  retry support for failed/stale jobs. New tests cover idempotency,
+  conflicts, retry state, and workflow callbacks, but pytest is not
+  installed in this workspace.
+- Phase 8: approved-audit team and representative KPIs, weekly trends,
+  criterion breakdowns, compliance counts, filtered PDF/XLSX exports,
+  and manager team scoping are implemented. The manager natural-language
+  assistant remains out of scope/incomplete.
+- Phase 9: call filters and representative assignment, team and rep
+  administration, role-scoped team/rep analytics, processing/retry
+  states, and filtered reports are wired into the frontend. Transcript
+  editing remains incomplete.
+- Phase 10: a provisional synthetic evaluation runner records score
+  MAE/status agreement, retrieval and compliance precision/recall,
+  latency, token usage, cost, and WER limitation. A Groq smoke run
+  completed: score MAE 1.0 over 4 comparable criteria, 1 of 5 expected
+  scores missed, status agreement 0.875, compliance precision/recall
+  1.0 on one expected flag, model latency 3.473 seconds, estimated cost
+  $0.00148515. Retrieval was not measurable (no expected sources) and
+  WER was not measurable (no audio/reference transcript). Labels remain
+  provisional pending QA review; deployment and visual UI QA remain
   incomplete.
-- Phase 8: approved-audit KPI queries and PDF/XLSX exports exist. Team
-  and representative trend analysis and the manager assistant remain
-  incomplete.
-- Phase 9: login, overview, call upload/list/review, audio playback,
-  knowledge management, basic metrics, and report downloads are wired to
-  the API. Team/representative analytics screens and transcript editing
-  remain incomplete.
-- Phase 10: Dockerfiles, Compose app services, CI config, synthetic
-  fixtures, and unit tests are present. WER, audit agreement, retrieval
-  and compliance evaluation datasets/results, deployment, and visual UI
-  QA remain incomplete.
-- Verified locally: Python `compileall` succeeds and Docker Compose
-  configuration parses. Package installation and the pytest/Vite builds
-  could not run because this environment cannot resolve package registry
-  hosts. No database, worker, vector store, LLM provider, or browser run
-  has been exercised.
+- Verified locally: Python `compileall` succeeds and the frontend
+  production build (`tsc -b && vite build`) succeeds; `git diff --check`
+  is clean. Fresh Alembic migration smoke passed earlier in this work.
+  Pytest could not run because it is absent, and package-index DNS failed
+  during installation. A live Groq API call and local Chroma embedding
+  model ran via the evaluation script; no app API, database, worker, or
+  browser end-to-end run was performed. Compose API CORS now accepts both
+  frontend ports 5173 and 5174. Changes have not been committed or pushed.
 
 ## 15. Instructions for future ChatGPT/Codex sessions
 

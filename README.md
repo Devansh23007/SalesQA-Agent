@@ -4,6 +4,8 @@ SalesQA AI is a human-reviewed sales call quality platform. It accepts call tran
 
 ## Local development
 
+For Groq-backed call auditing, set `LLM_PROVIDER=groq`, `LLM_MODEL=openai/gpt-oss-120b`, and your Groq key in the local `.env` `LLM_API_KEY` entry. Leave the key unset and choose `LLM_PROVIDER=none` to run without model scoring; audits then remain explicitly unassessed drafts.
+
 Requirements: Python 3.11+, Node.js 20+, and Docker Compose.
 
 To run the complete container stack, copy `.env.example` to `.env`, set a local secret, then run `docker compose up --build`. Create the first administrator from the API container with `docker compose exec api python -m app.cli create-admin --email admin@example.test --name "QA Admin" --password "Devansh007@23"`.

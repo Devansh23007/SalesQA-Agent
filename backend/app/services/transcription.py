@@ -24,13 +24,24 @@ def transcribe_audio(path: str, call_id: str) -> CanonicalTranscript:
             raise ValueError(f"Audio exceeds the {settings.max_audio_duration_seconds} second duration limit")
         model = WhisperModel(settings.transcription_model, device="cpu", compute_type="int8")
         segments_iter, info = model.transcribe(str(normalized), vad_filter=True)
-        segments = [TranscriptSegment(
-            segment_id=f"SEG_{i:04d}", speaker_role=SpeakerRole.unknown,
-            speaker_label=None, start_seconds=float(seg.start), end_seconds=float(seg.end), text=seg.text.strip(),
-        ) for i, seg in enumerate(segments_iter, 1) if seg.text.strip()]
+        segments = []
+        clamped_timestamps = 0
+        for i, segment in enumerate(segments_iter, 1):
+            text = segment.text.strip()
+            if not text:
+                continue
+            raw_start, raw_end = float(segment.start), float(segment.end)
+            start = min(max(raw_start, 0.0), duration)
+            end = min(max(raw_end, start), duration)
+            if start != raw_start or end != raw_end:
+                clamped_timestamps += 1
+            segments.append(TranscriptSegment(
+                segment_id=f"SEG_{i:04d}", speaker_role=SpeakerRole.unknown,
+                speaker_label=None, start_seconds=start, end_seconds=end, text=text,
+            ))
     if not segments:
         raise ValueError("Transcription returned no speech segments")
     return CanonicalTranscript(call_id=call_id, source_type=SourceType.audio,
-        duration_seconds=float(info.duration), language=info.language, segments=segments,
+        duration_seconds=duration, language=info.language, segments=segments,
         metadata={"transcription_provider": "faster-whisper", "model": settings.transcription_model,
-                  "diarization_status": "not_configured"})
+                  "diarization_status": "not_configured", "timestamp_clamped_segments": clamped_timestamps})

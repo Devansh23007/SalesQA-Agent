@@ -1,7 +1,7 @@
 FROM node:20-alpine AS build
 WORKDIR /web
 COPY package*.json ./
-RUN npm install
+RUN npm ci
 COPY . .
 ARG VITE_API_URL=http://localhost:8000/api/v1
 ENV VITE_API_URL=$VITE_API_URL
