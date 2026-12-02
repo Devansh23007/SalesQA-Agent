@@ -6,11 +6,11 @@ SalesQA AI is a human-reviewed sales call quality platform. It accepts call tran
 
 Requirements: Python 3.11+, Node.js 20+, and Docker Compose.
 
-To run the complete container stack, copy `.env.example` to `.env`, set a local secret, then run `docker compose up --build`. Create the first administrator from the API container with `docker compose exec api python -m app.cli create-admin --email admin@example.test --name "QA Admin" --password "use-a-local-password"`.
+To run the complete container stack, copy `.env.example` to `.env`, set a local secret, then run `docker compose up --build`. Create the first administrator from the API container with `docker compose exec api python -m app.cli create-admin --email admin@example.test --name "QA Admin" --password "Devansh007@23"`.
 
 1. Copy `.env.example` to `.env` and replace `SECRET_KEY` with a random value.
 2. Start local services: `docker compose up -d postgres chroma redis`.
-3. Start the API from `backend`: `python -m venv .venv`, activate it, `pip install -e ".[audio,rag,reports]"`, then `alembic upgrade head` and `uvicorn app.main:app --reload`. Create the first admin with `python -m app.cli create-admin --email admin@example.test --name "QA Admin" --password "use-a-local-password"`.
+3. Start the API from `backend`: `python -m venv .venv`, activate it, `pip install -e ".[audio,rag,reports]"`, then `alembic upgrade head` and `uvicorn app.main:app --reload`. Create the first admin with `python -m app.cli create-admin --email admin@example.test --name "QA Admin" --password "Devansh007@23"`.
 4. In another `backend` shell, start the audio worker with `celery -A app.workers.celery_app.celery_app worker --loglevel=info --pool=solo`.
 5. Start the UI from `frontend`: `npm install` then `npm run dev`.
 6. Open the API docs at http://localhost:8000/docs and the UI at http://localhost:5173.
