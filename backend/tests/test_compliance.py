@@ -28,3 +28,15 @@ def test_model_flag_requires_known_rule_and_exact_transcript_evidence():
     assert validate_model_flags([fake_quote], transcript, rules) == []
     unknown_rule = {**valid, "rule_id": "not-configured"}
     assert validate_model_flags([unknown_rule], transcript, rules) == []
+
+
+def test_compliance_supports_regex_and_pipe_alternatives():
+    transcript = CanonicalTranscript(call_id="call-2", segments=[TranscriptSegment(
+        segment_id="s1", speaker_role=SpeakerRole.sales_rep, text="Hi, this call is being recorded for quality assurance.")])
+    rules = [
+        {"id": "r1", "name": "Regex disclosure", "severity": "high",
+         "required_phrase": r"regex:call\s+(may\s+be|is\s+being)\s+recorded"},
+        {"id": "r2", "name": "Alt wording", "severity": "medium",
+         "required_phrase": "recorded for training | recorded for quality assurance"},
+    ]
+    assert evaluate_rules(transcript, rules) == []

@@ -45,6 +45,7 @@ services:
       - "8000:8000"
     volumes:
       - uploads:/app/backend/data/uploads
+      - model_cache:/root/.cache/huggingface
     depends_on:
       postgres:
         condition: service_healthy
@@ -63,6 +64,7 @@ services:
       UPLOAD_DIR: /app/backend/data/uploads
     volumes:
       - uploads:/app/backend/data/uploads
+      - model_cache:/root/.cache/huggingface
     depends_on:
       postgres:
         condition: service_healthy
@@ -83,3 +85,4 @@ volumes:
   chroma_data:
   redis_data:
   uploads:
+  model_cache:

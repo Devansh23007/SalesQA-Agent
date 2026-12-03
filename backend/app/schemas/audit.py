@@ -43,8 +43,11 @@ class AuditResult(BaseModel):
     scorecard_version: int
     overall_score: float | None
     denominator: float
+    total_possible: float = 0
+    coverage_percent: float | None = None
     criteria: list[CriterionResult]
     potential_compliance_flags: list[PotentialComplianceFinding] = Field(default_factory=list)
+    retrieval_warning: str | None = None
     provider: str
     model: str | None = None
     prompt_version: str = "audit-v1"

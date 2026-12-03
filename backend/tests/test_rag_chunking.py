@@ -45,3 +45,32 @@ def test_retrieve_overfetches_before_effective_date_filtering(monkeypatch):
 
     results = store.retrieve("refund", limit=2)
     assert [item["source_id"] for item in results] == ["d2", "d3"]
+
+
+def test_retrieve_blends_lexical_and_vector_relevance(monkeypatch):
+    class FakeCollection:
+        def count(self):
+            return 2
+
+        def query(self, query_embeddings, n_results, where):
+            return {
+                "documents": [["general greeting guide", "exact refund policy rules"]],
+                "metadatas": [[
+                    {"document_id": "d1", "effective_from": "", "effective_to": ""},
+                    {"document_id": "d2", "effective_from": "", "effective_to": ""},
+                ]],
+                "distances": [[0.2, 0.25]],
+            }
+
+    class FakeEmbedder:
+        def encode(self, texts):
+            class _Arr:
+                def tolist(self):
+                    return [[0.1, 0.2]]
+            return _Arr()
+
+    monkeypatch.setattr(store, "_collection", lambda: FakeCollection())
+    monkeypatch.setattr(store, "_embedder", lambda: FakeEmbedder())
+
+    results = store.retrieve("refund policy", limit=2)
+    assert [item["source_id"] for item in results] == ["d2", "d1"]

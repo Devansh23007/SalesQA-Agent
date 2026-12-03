@@ -66,3 +66,37 @@ def test_workflow_marks_retrieve_degraded_when_rag_fails(monkeypatch):
     assert sources == []
     assert ("retrieve", "degraded") in states
     assert ("feedback", "completed") in states
+
+
+def test_workflow_sets_retrieval_warning_and_coverage_on_result(monkeypatch):
+    monkeypatch.setattr(settings, "llm_provider", "none")
+    monkeypatch.setattr(workflow, "retrieve", lambda query, limit=5: (_ for _ in ()).throw(RuntimeError("chroma down")))
+    transcript = CanonicalTranscript(call_id="call-1", source_type=SourceType.transcript,
+        segments=[TranscriptSegment(segment_id="seg-1", speaker_role=SpeakerRole.sales_rep, text="Hello")])
+    scorecard = ScorecardDefinition.model_validate({"name": "Test", "total_points": 10, "criteria": [
+        {"id": "opening", "name": "Opening", "description": "Greeting", "maximum": 10}]})
+
+    result, _, _, _ = workflow.run_audit_workflow(transcript, "card-1", 1, scorecard)
+    assert result.retrieval_warning is not None
+    assert result.total_possible == 10.0
+    assert result.coverage_percent == 0.0
+
+
+def test_workflow_retrieval_queries_per_criterion_and_deduplicates(monkeypatch):
+    queries_seen = []
+
+    def fake_retrieve(query, limit=5):
+        queries_seen.append(query)
+        return [{"document_id": "doc-1", "page": 1, "text": "Approved SOP passage", "relevance": 0.9}]
+
+    monkeypatch.setattr(workflow, "retrieve", fake_retrieve)
+    transcript = CanonicalTranscript(call_id="call-1", source_type=SourceType.transcript,
+        segments=[TranscriptSegment(segment_id="seg-1", speaker_role=SpeakerRole.sales_rep, text="Hello")])
+    scorecard = ScorecardDefinition.model_validate({"name": "Test", "total_points": 20, "criteria": [
+        {"id": "opening", "name": "Opening", "description": "Greeting", "maximum": 10},
+        {"id": "closing", "name": "Closing", "description": "Next steps", "maximum": 10},
+    ]})
+
+    out = workflow.retrieval({"transcript": transcript, "definition": scorecard})
+    assert len(queries_seen) == 3
+    assert len(out["sources"]) == 1

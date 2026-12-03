@@ -104,7 +104,7 @@ Ready-to-test synthetic files are included so you can try every workflow right a
 ## Tests
 
 ```powershell
-# Backend (28 unit & workflow tests)
+# Backend (36 unit & workflow tests)
 Push-Location backend
 ..\.venv\Scripts\python.exe -m pytest tests -v
 

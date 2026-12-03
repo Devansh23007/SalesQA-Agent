@@ -71,3 +71,42 @@ def test_evaluate_downgrades_unverified_quote_instead_of_failing(monkeypatch):
     assert closing.evidence == []
     assert result.overall_score == 90.0
     assert result.denominator == 10.0
+
+
+def test_evaluate_retries_once_on_incomplete_llm_response(monkeypatch):
+    monkeypatch.setattr(settings, "llm_provider", "groq")
+    monkeypatch.setattr(settings, "llm_model", "test-model")
+    monkeypatch.setattr(settings, "llm_api_key", "test-key")
+
+    transcript = CanonicalTranscript(
+        call_id="call-2",
+        source_type=SourceType.transcript,
+        segments=[TranscriptSegment(segment_id="SEG_0001", speaker_role=SpeakerRole.sales_rep, text="Hello, this is Alex.")],
+    )
+    scorecard = ScorecardDefinition.model_validate({
+        "name": "Test",
+        "total_points": 10,
+        "criteria": [{"id": "opening", "name": "Opening", "description": "Greeting", "maximum": 10}],
+    })
+    calls = {"count": 0}
+
+    def flaky_llm(prompt: str):
+        calls["count"] += 1
+        if calls["count"] == 1:
+            return {"criteria": []}, {"input_tokens": 50, "output_tokens": 10}
+        return {
+            "criteria": [{
+                "criterion_id": "opening", "name": "Opening", "score": 9, "maximum": 10,
+                "status": "assessed", "explanation": "Clear greeting.",
+                "evidence": [{"excerpt": "Hello, this is Alex.", "segment_ids": ["SEG_0001"]}],
+                "source_ids": [],
+            }],
+            "potential_compliance_flags": [],
+        }, {"input_tokens": 60, "output_tokens": 30}
+
+    monkeypatch.setattr(auditing, "_llm_json", flaky_llm)
+    result = auditing.evaluate(transcript, "card-1", 1, scorecard, retrieved=[])
+    assert calls["count"] == 2
+    assert result.overall_score == 90.0
+    assert result.input_tokens == 110
+    assert result.output_tokens == 40

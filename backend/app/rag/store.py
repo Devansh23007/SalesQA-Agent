@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import re
 from uuid import uuid4
 
 from app.core.config import settings
@@ -6,6 +7,15 @@ from app.models import KnowledgeDocument
 from app.rag.ingestion import chunk_text, extract_text
 
 _model = None
+_TOKEN_RE = re.compile(r"[a-z0-9]{2,}")
+
+
+def _lexical_overlap(query: str, text: str) -> float:
+    q_tokens = set(_TOKEN_RE.findall(query.casefold()))
+    if not q_tokens:
+        return 0.0
+    t_tokens = set(_TOKEN_RE.findall(text.casefold()))
+    return len(q_tokens & t_tokens) / len(q_tokens)
 
 
 def _collection():
@@ -78,7 +88,9 @@ def retrieve(query: str, limit: int = 5) -> list[dict]:
             ends = ends.replace(tzinfo=timezone.utc)
         if (starts and starts > now) or (ends and ends < now):
             continue
-        results.append({**meta, "source_id": meta["document_id"], "text": text, "relevance": 1 / (1 + distance)})
-        if len(results) >= limit:
-            break
-    return results
+        vector_score = 1 / (1 + distance)
+        lexical_score = _lexical_overlap(query, text)
+        blended = round(0.7 * vector_score + 0.3 * lexical_score, 4)
+        results.append({**meta, "source_id": meta["document_id"], "text": text, "relevance": blended})
+    results.sort(key=lambda item: item["relevance"], reverse=True)
+    return results[:limit]

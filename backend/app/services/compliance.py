@@ -1,4 +1,5 @@
 import json
+import re
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -7,11 +8,26 @@ from app.models import ComplianceFlag, ComplianceRule
 from app.schemas.transcript import CanonicalTranscript
 
 
+def _normalize_text(text: str) -> str:
+    cleaned = text.replace("“", '"').replace("”", '"').replace("‘", "'").replace("’", "'")
+    return re.sub(r"\s+", " ", cleaned).strip().casefold()
+
+
+def _rule_matches(required_phrase: str, joined_raw: str, joined_norm: str) -> bool:
+    pattern = required_phrase.strip()
+    if pattern.lower().startswith("regex:"):
+        expr = pattern[6:].strip()
+        return bool(expr and re.search(expr, joined_raw, flags=re.IGNORECASE))
+    alternatives = [alt.strip() for alt in pattern.split("|") if alt.strip()]
+    return any(_normalize_text(alt) in joined_norm for alt in alternatives)
+
+
 def evaluate_rules(transcript: CanonicalTranscript, rules: list[dict]) -> list[dict]:
-    joined = " ".join(segment.text for segment in transcript.segments)
+    joined_raw = " ".join(segment.text for segment in transcript.segments)
+    joined_norm = _normalize_text(joined_raw)
     flags = []
     for rule in rules:
-        if rule["required_phrase"].casefold() not in joined.casefold():
+        if not _rule_matches(rule["required_phrase"], joined_raw, joined_norm):
             evidence = {"rule_name": rule["name"], "required_phrase": rule["required_phrase"],
                         "description": "Configured required phrase was not found in the transcript.", "segment_ids": []}
             flags.append({"rule_id": rule["id"], "severity": rule["severity"], "status": "potential", "evidence": evidence})

@@ -1,5 +1,5 @@
 {
-  "dataset_name": "salesqa-synthetic-smoke-v1",
+  "dataset_name": "salesqa-synthetic-smoke-v2",
   "status": "pending_human_review",
   "notice": "Provisional project-authored labels only. A QA analyst must review and approve references before reporting model quality as validated.",
   "cases": [
@@ -22,6 +22,48 @@
         "objections": {"status": "not_applicable", "score": null},
         "closing": {"status": "assessed", "score": 6.0},
         "disclosures": {"status": "insufficient_evidence", "score": null}
+      }
+    },
+    {
+      "case_id": "synthetic-csv-discovery-002",
+      "transcript": "../../sample_data/transcripts/sample_call.csv",
+      "scorecard": "../../sample_data/scorecards/initial.json",
+      "query": "call recording disclosure, onboarding timeline, follow-up email",
+      "expected_source_ids": [],
+      "rules": [
+        {"id": "test-recording-disclosure-v1", "name": "Recording disclosure smoke check", "required_phrase": "This call may be recorded for quality assurance", "severity": "high"}
+      ],
+      "expected_flag_rule_ids": [],
+      "criteria": {
+        "opening": {"status": "assessed", "score": 9.0},
+        "clarity": {"status": "assessed", "score": 14.0},
+        "needs": {"status": "assessed", "score": 13.0},
+        "product_knowledge": {"status": "assessed", "score": 17.0},
+        "pitch": {"status": "assessed", "score": 12.0},
+        "objections": {"status": "assessed", "score": 8.0},
+        "closing": {"status": "assessed", "score": 9.0},
+        "disclosures": {"status": "assessed", "score": 5.0}
+      }
+    },
+    {
+      "case_id": "synthetic-txt-pricing-003",
+      "transcript": "../../sample_data/transcripts/sample_call.txt",
+      "scorecard": "../../sample_data/scorecards/initial.json",
+      "query": "lead follow-up spreadsheets, unverified pricing quote, recording disclosure",
+      "expected_source_ids": [],
+      "rules": [
+        {"id": "test-recording-disclosure-v1", "name": "Recording disclosure smoke check", "required_phrase": "regex:call\\s+may\\s+be\\s+recorded", "severity": "high"}
+      ],
+      "expected_flag_rule_ids": [],
+      "criteria": {
+        "opening": {"status": "assessed", "score": 9.0},
+        "clarity": {"status": "assessed", "score": 13.0},
+        "needs": {"status": "assessed", "score": 13.0},
+        "product_knowledge": {"status": "assessed", "score": 16.0},
+        "pitch": {"status": "assessed", "score": 11.0},
+        "objections": {"status": "assessed", "score": 8.0},
+        "closing": {"status": "assessed", "score": 9.0},
+        "disclosures": {"status": "assessed", "score": 5.0}
       }
     }
   ]

@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     llm_api_key: str | None = None
     llm_input_cost_per_million: float | None = None
     llm_output_cost_per_million: float | None = None
+    redact_pii_before_llm: bool = True
     chroma_collection: str = "salesqa_knowledge"
 
     model_config = SettingsConfigDict(env_file=Path(__file__).resolve().parents[3] / ".env", env_file_encoding="utf-8", extra="ignore")

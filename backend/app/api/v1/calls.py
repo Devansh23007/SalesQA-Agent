@@ -2,14 +2,14 @@ import json
 from datetime import date, datetime, time, timezone
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import current_user, require_roles
 from app.core.config import settings
 from app.database.session import get_db
-from app.models import Audit, Call, ProcessingJob, Representative, TranscriptRevision, User, UserRole
+from app.models import Audit, Call, ComplianceFlag, ProcessingJob, Representative, ReviewEvent, TranscriptRevision, User, UserRole
 from app.schemas.transcript import CanonicalTranscript, TranscriptImportResponse
 from app.services.transcript_import import new_call_id, parse_transcript, read_upload
 from app.services.access import accessible_call
@@ -130,3 +130,20 @@ def get_call_audits(call_id: str, db: Session = Depends(get_db), user: User = De
              "ai_result": json.loads(row.result_json), "feedback": json.loads(row.feedback_json or "{}"),
              "sources": json.loads(row.sources_json or "[]"),
              "reviewed_score": row.reviewed_overall_score} for row in rows]
+
+
+@router.delete("/{call_id}", status_code=204)
+def delete_call(call_id: str, db: Session = Depends(get_db), user: User = Depends(require_roles(UserRole.admin))):
+    call = accessible_call(db, call_id, user)
+    audit_ids = db.scalars(select(Audit.id).where(Audit.call_id == call.id)).all()
+    if audit_ids:
+        db.execute(delete(ComplianceFlag).where(ComplianceFlag.audit_id.in_(audit_ids)))
+        db.execute(delete(ReviewEvent).where(ReviewEvent.audit_id.in_(audit_ids)))
+        db.execute(delete(Audit).where(Audit.id.in_(audit_ids)))
+    db.execute(delete(ProcessingJob).where(ProcessingJob.call_id == call.id))
+    db.execute(delete(TranscriptRevision).where(TranscriptRevision.call_id == call.id))
+    if call.source_path:
+        Path(call.source_path).unlink(missing_ok=True)
+    db.delete(call)
+    db.commit()
+    return Response(status_code=204)

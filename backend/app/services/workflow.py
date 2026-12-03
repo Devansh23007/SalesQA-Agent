@@ -9,7 +9,7 @@ from app.schemas.audit import AuditResult, ScorecardDefinition
 from app.schemas.transcript import CanonicalTranscript
 from app.core.config import settings
 from app.services.auditing import evaluate, without_provider
-from app.services.feedback import build_feedback
+from app.services.feedback import build_feedback_with_metrics
 from app.services.scoring import calculate_overall
 from app.services.compliance import evaluate_rules
 
@@ -34,12 +34,26 @@ def normalize(state: AuditState) -> AuditState:
 
 
 def retrieval(state: AuditState) -> AuditState:
-    query = " ".join(segment.text for segment in state["transcript"].segments)[:4000]
-    if not query:
+    transcript_text = " ".join(segment.text for segment in state["transcript"].segments)[:2500]
+    if not transcript_text:
         return {"sources": [], "retrieval_error": None}
+    definition = state.get("definition")
+    queries = [transcript_text]
+    if definition and getattr(definition, "criteria", None):
+        for criterion in definition.criteria[:8]:
+            queries.append(f"{criterion.name}: {criterion.description} {transcript_text[:500]}")
+    seen: set[tuple] = set()
+    merged: list[dict] = []
     try:
-        sources = retrieve(query, limit=8)
-        return {"sources": sources, "retrieval_error": None}
+        for index, query in enumerate(queries):
+            per_query_limit = 5 if index == 0 else 2
+            for item in retrieve(query, limit=per_query_limit):
+                dedup_key = (item.get("document_id"), item.get("page"), (item.get("text") or "")[:80])
+                if dedup_key not in seen:
+                    seen.add(dedup_key)
+                    merged.append(item)
+        merged.sort(key=lambda item: item.get("relevance", 0), reverse=True)
+        return {"sources": merged[:10], "retrieval_error": None}
     except Exception as exc:
         logger.warning("RAG retrieval failed (%s); continuing audit without knowledge sources", type(exc).__name__, exc_info=True)
         return {"sources": [], "retrieval_error": f"Knowledge retrieval unavailable ({type(exc).__name__})."}
@@ -55,7 +69,9 @@ def auditing(state: AuditState) -> AuditState:
 
 
 def validation(state: AuditState) -> AuditState:
-    return {"result": calculate_overall(state["result"])}
+    validated = calculate_overall(state["result"])
+    validated.retrieval_warning = state.get("retrieval_error")
+    return {"result": validated}
 
 
 def compliance(state: AuditState) -> AuditState:
@@ -69,7 +85,19 @@ def compliance(state: AuditState) -> AuditState:
 
 
 def coaching(state: AuditState) -> AuditState:
-    return {"feedback": build_feedback(state["result"])}
+    feedback, usage, fb_latency_ms = build_feedback_with_metrics(state["result"])
+    result = state["result"]
+    if fb_latency_ms:
+        result.latency_ms = (result.latency_ms or 0) + fb_latency_ms
+    if usage:
+        in_tok = usage.get("input_tokens", 0)
+        out_tok = usage.get("output_tokens", 0)
+        result.input_tokens = (result.input_tokens or 0) + in_tok
+        result.output_tokens = (result.output_tokens or 0) + out_tok
+        if settings.llm_input_cost_per_million is not None and settings.llm_output_cost_per_million is not None:
+            added = (in_tok * settings.llm_input_cost_per_million + out_tok * settings.llm_output_cost_per_million) / 1_000_000
+            result.estimated_cost_usd = round((result.estimated_cost_usd or 0.0) + added, 8)
+    return {"feedback": feedback, "result": result}
 
 
 builder = StateGraph(AuditState)

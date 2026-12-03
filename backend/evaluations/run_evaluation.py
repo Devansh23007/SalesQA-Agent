@@ -11,9 +11,9 @@ sys.path.insert(0, str(ROOT / "backend"))
 
 from app.core.config import settings
 from app.schemas.audit import ScorecardDefinition
-from app.schemas.transcript import CanonicalTranscript
 from app.services.auditing import evaluate
 from app.services.compliance import evaluate_rules
+from app.services.transcript_import import parse_transcript
 from app.rag.store import retrieve
 
 
@@ -36,7 +36,8 @@ def _prf(expected: set[str], predicted: set[str]) -> dict[str, float | int | Non
 def run_case(case: dict) -> dict:
     transcript_path = (ROOT / "backend/evaluations" / case["transcript"]).resolve()
     scorecard_path = (ROOT / "backend/evaluations" / case["scorecard"]).resolve()
-    transcript = CanonicalTranscript.model_validate_json(transcript_path.read_text(encoding="utf-8"))
+    transcript = parse_transcript(transcript_path.name, transcript_path.read_bytes())
+    transcript.call_id = case["case_id"]
     scorecard = ScorecardDefinition.model_validate_json(scorecard_path.read_text(encoding="utf-8"))
 
     retrieval_error = None
@@ -47,7 +48,8 @@ def run_case(case: dict) -> dict:
         retrieval_error = type(exc).__name__
 
     started = perf_counter()
-    result = evaluate(transcript, "evaluation-scorecard", 1, scorecard, sources)
+    rules = case.get("rules", [])
+    result = evaluate(transcript, "evaluation-scorecard", 1, scorecard, sources, rules=rules)
     elapsed_ms = round((perf_counter() - started) * 1000)
 
     expected_criteria = case["criteria"]
@@ -77,9 +79,11 @@ def run_case(case: dict) -> dict:
 
     expected_sources = set(case.get("expected_source_ids", []))
     actual_sources = _source_ids(sources)
-    flag_rows = evaluate_rules(transcript, case.get("rules", []))
+    flag_rows = evaluate_rules(transcript, rules)
     expected_flags = set(case.get("expected_flag_rule_ids", []))
     predicted_flags = {str(flag["rule_id"]) for flag in flag_rows if flag.get("status") == "potential"}
+    expected_model_flags = set(case.get("expected_model_flag_rule_ids", []))
+    predicted_model_flags = {str(flag.rule_id) for flag in result.potential_compliance_flags}
     return {
         "case_id": case["case_id"],
         "provider": result.provider,
@@ -99,6 +103,7 @@ def run_case(case: dict) -> dict:
         "retrieval": {**_prf(expected_sources, actual_sources), "retrieval_error": retrieval_error,
                       "returned_source_ids": sorted(actual_sources), "expected_source_ids": sorted(expected_sources)},
         "compliance": _prf(expected_flags, predicted_flags),
+        "model_compliance": _prf(expected_model_flags, predicted_model_flags),
     }
 
 

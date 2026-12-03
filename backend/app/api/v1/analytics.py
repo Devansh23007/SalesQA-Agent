@@ -148,11 +148,20 @@ def representative_metrics(start_date: date | None = None, end_date: date | None
     for rep in representatives:
         rep_audits = [audit for audit in audits if call_representatives.get(audit.call_id) == rep.id]
         scores = [a.reviewed_overall_score for a in rep_audits if a.reviewed_overall_score is not None]
+        coverages = []
+        for a in rep_audits:
+            try:
+                cov = json.loads(a.reviewed_result_json or a.result_json).get("coverage_percent")
+                if cov is not None:
+                    coverages.append(float(cov))
+            except (TypeError, ValueError, json.JSONDecodeError):
+                pass
         rep_calls = [c for c in calls if c.representative_id == rep.id]
         result.append({"representative_id": rep.id, "name": rep.name, "team_id": rep.team_id,
                        "calls_received": len(rep_calls), "calls_processed": sum(c.transcript_json is not None for c in rep_calls),
                        "approved_audits": len(rep_audits),
-                       "average_approved_score": round(sum(scores) / len(scores), 2) if scores else None})
+                       "average_approved_score": round(sum(scores) / len(scores), 2) if scores else None,
+                       "average_coverage_percent": round(sum(coverages) / len(coverages), 1) if coverages else None})
     return {"date_range": {"start": start_date, "end": end_date},
             "filters": {"team_id": scoped_team_id, "representative_id": representative_id, "scorecard_id": scorecard_id},
             "rows": result}
