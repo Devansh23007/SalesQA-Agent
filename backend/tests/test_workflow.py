@@ -44,3 +44,25 @@ def test_workflow_keeps_evidence_validated_model_compliance_flag():
     assert flags[0]["status"] == "potential"
     assert flags[0]["evidence"]["excerpt"] == "refund is guaranteed"
     assert flags[0]["evidence"]["model_identified"] is True
+
+
+def test_workflow_marks_retrieve_degraded_when_rag_fails(monkeypatch):
+    monkeypatch.setattr(settings, "llm_provider", "none")
+
+    def boom(query, limit=5):
+        raise RuntimeError("chroma offline")
+
+    monkeypatch.setattr(workflow, "retrieve", boom)
+    transcript = CanonicalTranscript(call_id="call-1", source_type=SourceType.transcript,
+        segments=[TranscriptSegment(segment_id="seg-1", speaker_role=SpeakerRole.sales_rep,
+            speaker_label="Sales Rep", text="Hello, how can I help?")])
+    scorecard = ScorecardDefinition.model_validate({"name": "Test", "total_points": 10, "criteria": [
+        {"id": "opening", "name": "Opening", "description": "Greeting", "maximum": 10}]})
+    states = []
+
+    _, _, sources, _ = workflow.run_audit_workflow(
+        transcript, "card-1", 1, scorecard, on_node=lambda name, state: states.append((name, state)))
+
+    assert sources == []
+    assert ("retrieve", "degraded") in states
+    assert ("feedback", "completed") in states

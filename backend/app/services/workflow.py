@@ -1,3 +1,4 @@
+import logging
 from typing import TypedDict
 from collections.abc import Callable
 
@@ -12,6 +13,8 @@ from app.services.feedback import build_feedback
 from app.services.scoring import calculate_overall
 from app.services.compliance import evaluate_rules
 
+logger = logging.getLogger(__name__)
+
 
 class AuditState(TypedDict, total=False):
     transcript: CanonicalTranscript
@@ -19,6 +22,7 @@ class AuditState(TypedDict, total=False):
     version: int
     definition: ScorecardDefinition
     sources: list[dict]
+    retrieval_error: str | None
     result: AuditResult
     feedback: dict
     rules: list[dict]
@@ -26,16 +30,19 @@ class AuditState(TypedDict, total=False):
 
 
 def normalize(state: AuditState) -> AuditState:
-    return {"transcript": CanonicalTranscript.model_validate(state["transcript"]), "sources": []}
+    return {"transcript": CanonicalTranscript.model_validate(state["transcript"]), "sources": [], "retrieval_error": None}
 
 
 def retrieval(state: AuditState) -> AuditState:
     query = " ".join(segment.text for segment in state["transcript"].segments)[:4000]
+    if not query:
+        return {"sources": [], "retrieval_error": None}
     try:
-        sources = retrieve(query, limit=8) if query else []
-    except Exception:
-        sources = []
-    return {"sources": sources}
+        sources = retrieve(query, limit=8)
+        return {"sources": sources, "retrieval_error": None}
+    except Exception as exc:
+        logger.warning("RAG retrieval failed (%s); continuing audit without knowledge sources", type(exc).__name__, exc_info=True)
+        return {"sources": [], "retrieval_error": f"Knowledge retrieval unavailable ({type(exc).__name__})."}
 
 
 def auditing(state: AuditState) -> AuditState:
@@ -90,7 +97,8 @@ def run_audit_workflow(transcript: CanonicalTranscript, scorecard_id: str, versi
                 state.update(delta)
                 completed.add(node_name)
                 if on_node:
-                    on_node(node_name, "completed")
+                    node_status = "degraded" if node_name == "retrieve" and state.get("retrieval_error") else "completed"
+                    on_node(node_name, node_status)
     except Exception:
         if on_node:
             next_node = next((name for name in node_order if name not in completed), "workflow")

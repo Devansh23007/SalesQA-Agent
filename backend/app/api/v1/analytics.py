@@ -1,6 +1,7 @@
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta, timezone
 from io import BytesIO
+import json
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
@@ -30,25 +31,6 @@ def _scoped_team(user: User, requested_team_id: str | None) -> str | None:
 def _approved_rows(db: Session, user: User, start_date: date | None = None, end_date: date | None = None,
                    team_id: str | None = None, representative_id: str | None = None,
                    scorecard_id: str | None = None) -> list[Audit]:
-    start, end = _range(start_date, end_date)
-    scoped_team_id = _scoped_team(user, team_id)
-    query = select(Audit).join(Call, Audit.call_id == Call.id).outerjoin(
-        Representative, Call.representative_id == Representative.id).where(Audit.status == "approved")
-    if scoped_team_id:
-        query = query.where(Representative.team_id == scoped_team_id)
-    if representative_id:
-        query = query.where(Call.representative_id == representative_id)
-    if scorecard_id:
-        query = query.where(Audit.scorecard_id == scorecard_id)
-    if start:
-        query = query.where(Audit.created_at >= start)
-    if end:
-        query = query.where(Audit.created_at <= end)
-    return db.scalars(query.order_by(Audit.created_at)).all()
-
-
-def _report_rows(db: Session, user: User, start_date: date | None, end_date: date | None,
-                 team_id: str | None, representative_id: str | None, scorecard_id: str | None) -> list[Audit]:
     start, end = _range(start_date, end_date)
     scoped_team_id = _scoped_team(user, team_id)
     query = select(Audit).join(Call, Audit.call_id == Call.id).outerjoin(
@@ -234,7 +216,7 @@ def compliance_metrics(start_date: date | None = None, end_date: date | None = N
 def export_audits_xlsx(start_date: date | None = None, end_date: date | None = None, scorecard_id: str | None = None,
                        team_id: str | None = None, representative_id: str | None = None,
                        db: Session = Depends(get_db), user: User = Depends(current_user)):
-    audits = _report_rows(db, user, start_date, end_date, team_id, representative_id, scorecard_id)
+    audits = _approved_rows(db, user, start_date, end_date, team_id, representative_id, scorecard_id)
     from openpyxl import Workbook
     book = Workbook()
     sheet = book.active
@@ -260,7 +242,7 @@ def export_audits_xlsx(start_date: date | None = None, end_date: date | None = N
 def export_audits_pdf(start_date: date | None = None, end_date: date | None = None, scorecard_id: str | None = None,
                       team_id: str | None = None, representative_id: str | None = None,
                       db: Session = Depends(get_db), user: User = Depends(current_user)):
-    audits = _report_rows(db, user, start_date, end_date, team_id, representative_id, scorecard_id)
+    audits = _approved_rows(db, user, start_date, end_date, team_id, representative_id, scorecard_id)
     from reportlab.lib.pagesizes import letter
     from reportlab.pdfgen import canvas
     output = BytesIO()

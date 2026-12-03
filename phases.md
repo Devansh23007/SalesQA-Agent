@@ -401,14 +401,11 @@ run. “Implemented” does not mean every acceptance criterion has passed.
 
 ### Verification performed in this workspace
 
-- `python -m compileall -q backend/app backend/migrations backend/tests`:
-  passed after the transcript correction changes.
+- `python -m pytest tests -v` from `backend`: 25 passed after the transcript correction, workflow degraded-RAG, RAG effective-date, and analytics cleanups.
 - `npm run build` from `frontend`: passed after the transcript review UI
   changes.
 - `docker compose config --quiet`: passed before the transcript changes;
   the Compose file itself was not changed.
-- `python -m pytest backend/tests`: not run; pytest is absent and package
-  installation failed because this environment could not resolve pypi.org.
 - Browser, live API/database/worker integration, and hosted deployment:
   not verified in this session.
 

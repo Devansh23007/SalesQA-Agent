@@ -324,7 +324,6 @@ This update supersedes stale status details in the 2026-12-02 snapshot above. Th
 
 - Added transcript correction API and React editor. Corrections require a note, preserve the previous transcript as a revision, and increment the call's transcript revision. Audits record the revision they used, and an outdated draft cannot be approved. Re-audit after correcting a call.
 - Added migration `0003_transcript_revisions` and regression tests for correction history, changed-input idempotency, and stale-audit approval.
-- Frontend production build and Python compile check pass after these changes. Compose configuration passed before this change (Compose files were not edited).
-- Pytest could not run: it is not installed, and installation failed because this environment could not resolve `pypi.org`.
+- Frontend production build (`npm run build`) and backend test suite (`pytest tests -v`: 25 passed) pass after the workflow/RAG/analytics cleanups. Compose configuration passed before this change (Compose files were not edited).
 - Remaining release blockers are human review of evaluation labels, audio/reference pairs for WER, labeled RAG expected sources, model-based compliance evaluation, independent analytics verification, browser QA, and a hosted demo. The optional manager analytics assistant and speaker diarization are not implemented.
 - Added prompt-versioned model-suggested compliance findings. Findings are retained only when tied to an active configured rule, its configured severity, and an exact quote from referenced transcript segments; deterministic missing-phrase findings remain authoritative. These model findings are not yet quality-evaluated.
