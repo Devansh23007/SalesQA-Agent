@@ -1,0 +1,13 @@
+Synthetic demo sales script — Discovery call
+
+1. Opening & Disclosure
+- Greet the prospect by name, state your name and company, and deliver any required recording disclosure.
+- Confirm the agenda and time available for the call.
+
+2. Discovery Questions
+- Ask open-ended questions about the prospect's current follow-up workflow and bottlenecks.
+- Summarize the prospect's stated need in plain language and ask for confirmation before pitching.
+
+3. Value & Next Steps
+- Connect only approved Sample Service capabilities to the confirmed need.
+- Propose a concrete follow-up action with a date and owner.

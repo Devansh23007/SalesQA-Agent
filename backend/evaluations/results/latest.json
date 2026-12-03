@@ -1,0 +1,48 @@
+{
+  "dataset_name": "salesqa-synthetic-smoke-v1",
+  "dataset_status": "pending_human_review",
+  "notice": "Provisional project-authored labels only. A QA analyst must review and approve references before reporting model quality as validated.",
+  "provider": "groq",
+  "model": "openai/gpt-oss-120b",
+  "score_mae": 1.0,
+  "score_comparable_count": 4,
+  "expected_scored_count": 5,
+  "cases": [
+    {
+      "case_id": "synthetic-first-call-001",
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "elapsed_ms": 3476,
+      "model_latency_ms": 3473,
+      "input_tokens": 1299,
+      "output_tokens": 1488,
+      "estimated_cost_usd": 0.00148515,
+      "score_mae": 1.0,
+      "score_comparable_count": 4,
+      "expected_scored_count": 5,
+      "missed_expected_scores": 1,
+      "criterion_status_agreement": 0.875,
+      "retrieval": {
+        "true_positive": 0,
+        "false_positive": 0,
+        "false_negative": 0,
+        "precision": null,
+        "recall": null,
+        "retrieval_error": null,
+        "returned_source_ids": [],
+        "expected_source_ids": []
+      },
+      "compliance": {
+        "true_positive": 1,
+        "false_positive": 0,
+        "false_negative": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      }
+    }
+  ],
+  "wer": {
+    "value": null,
+    "reason": "No audio file and human-verified reference transcript are in the evaluation set."
+  }
+}

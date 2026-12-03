@@ -1,0 +1,14 @@
+[
+  {
+    "name": "Call recording disclosure",
+    "category": "compliance",
+    "required_phrase": "This call may be recorded for quality assurance",
+    "severity": "high"
+  },
+  {
+    "name": "No unverified pricing commitment",
+    "category": "sales_policy",
+    "required_phrase": "I do not have verified pricing",
+    "severity": "medium"
+  }
+]

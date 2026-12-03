@@ -1,0 +1,31 @@
+services:
+  api:
+    command: ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"]
+    volumes:
+      - ./backend:/app/backend
+      - ./sample_data:/app/sample_data
+      - uploads:/app/backend/data/uploads
+
+  worker:
+    command: ["watchfiles", "--filter", "python", "celery -A app.workers.celery_app.celery_app worker --loglevel=info", "/app/backend/app"]
+    volumes:
+      - ./backend:/app/backend
+      - ./sample_data:/app/sample_data
+      - uploads:/app/backend/data/uploads
+
+  frontend:
+    image: node:20-alpine
+    build: !reset null
+    working_dir: /app
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0 --port 5173"
+    environment:
+      VITE_API_URL: http://localhost:8000/api/v1
+      CHOKIDAR_USEPOLLING: "true"
+    volumes:
+      - ./frontend:/app
+      - frontend_node_modules:/app/node_modules
+    ports:
+      - "5173:5173"
+
+volumes:
+  frontend_node_modules:

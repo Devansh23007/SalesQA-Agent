@@ -1,0 +1,15 @@
+{
+  "name": "Sales Call QA",
+  "total_points": 100,
+  "denominator_policy": "Assessed criterion maxima only; not_applicable and insufficient_evidence are excluded.",
+  "criteria": [
+    {"id":"opening","name":"Opening and introduction","description":"Introduces self and establishes the purpose of the call.","maximum":10,"positive_behaviors":["Clear greeting","States name and company"],"negative_behaviors":["Unclear or missing introduction"],"scoring_guidance":"Score only observed behaviors."},
+    {"id":"clarity","name":"Communication clarity and professionalism","description":"Communicates clearly and respectfully.","maximum":15,"positive_behaviors":["Concise explanations","Professional language"],"negative_behaviors":["Unclear explanations","Interruptions"],"scoring_guidance":"Judge observable communication, not accent or personality."},
+    {"id":"needs","name":"Understanding customer needs","description":"Asks relevant questions and confirms customer goals.","maximum":15,"positive_behaviors":["Open questions","Summarizes needs"],"negative_behaviors":["Moves to pitch without discovery"],"scoring_guidance":"Do not penalize customer behavior outside the representative's control."},
+    {"id":"product_knowledge","name":"Product knowledge and accuracy","description":"Provides accurate product information grounded in approved guidance.","maximum":20,"positive_behaviors":["Accurate answers","Acknowledges uncertainty"],"negative_behaviors":["Unsupported claims"],"scoring_guidance":"Use approved knowledge references; absent references means insufficient evidence."},
+    {"id":"pitch","name":"Sales pitch effectiveness","description":"Connects relevant product value to stated needs.","maximum":15,"positive_behaviors":["Relevant value explanation"],"negative_behaviors":["Generic pitch unrelated to needs"],"scoring_guidance":"Use evidence from the call."},
+    {"id":"objections","name":"Objection handling","description":"Acknowledges and responds to customer concerns.","maximum":10,"positive_behaviors":["Acknowledges concern","Checks resolution"],"negative_behaviors":["Dismisses concern"],"scoring_guidance":"Mark not applicable if no objection occurs."},
+    {"id":"closing","name":"Closing and next steps","description":"Confirms a clear next step or outcome.","maximum":10,"positive_behaviors":["Summarizes next step","Confirms timing"],"negative_behaviors":["Ends without clarifying follow-up"],"scoring_guidance":"Score only when the call context supports a close."},
+    {"id":"disclosures","name":"Compliance and required disclosures","description":"Provides required disclosures from approved policy sources.","maximum":5,"positive_behaviors":["Required disclosure is present"],"negative_behaviors":["Required disclosure is absent"],"scoring_guidance":"Potential issues require human review.","compliance_critical":true}
+  ]
+}

@@ -1,0 +1,7 @@
+speaker,start,end,text
+sales_rep,0.0,6.2,"Hello, this is Jordan from Example Sales. This call may be recorded for quality assurance. Do you have ten minutes to discuss your team's workflow?"
+customer,6.5,12.8,"Hi Jordan, yes I have ten minutes. Right now our reps lose track of follow-ups after initial demos."
+sales_rep,13.1,19.4,"It sounds like post-demo follow-up consistency is the main challenge. Did I capture that accurately?"
+customer,19.8,24.0,"Yes, exactly. We also worry about how long onboarding takes."
+sales_rep,24.4,34.0,"I understand the onboarding concern. Sample Service organizes follow-up tasks in a single workspace. I do not have verified onboarding timelines or pricing here, so I will confirm both in a follow-up email tomorrow."
+customer,34.5,38.2,"That works. Please send that over tomorrow afternoon."
