@@ -32,3 +32,12 @@ frontend/.vite/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Local planning docs and raw dataset archive (not for git push)
+archive/
+architecture.md
+design.md
+memory.md
+phases.md
+prd.md
+rules.md
