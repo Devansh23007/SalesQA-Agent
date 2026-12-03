@@ -30,6 +30,7 @@ services:
     volumes:
       - redis_data:/data
   api:
+    image: salesqa-backend:latest
     build:
       context: .
       dockerfile: backend/Dockerfile
@@ -52,9 +53,7 @@ services:
       chroma:
         condition: service_started
   worker:
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
+    image: salesqa-backend:latest
     command: ["celery", "-A", "app.workers.celery_app.celery_app", "worker", "--loglevel=info"]
     env_file: .env
     environment:

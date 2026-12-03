@@ -2,7 +2,7 @@ from datetime import datetime
 from pathlib import Path
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -10,7 +10,7 @@ from app.api.dependencies import current_user, require_roles
 from app.core.config import settings
 from app.database.session import get_db
 from app.models import KnowledgeDocument, User, UserRole
-from app.rag.store import index_document
+from app.rag.store import delete_document, index_document
 from app.services.transcript_import import read_upload
 
 router = APIRouter(prefix="/knowledge", tags=["knowledge"])
@@ -62,3 +62,20 @@ def approve_document(document_id: str, db: Session = Depends(get_db), user: User
         db.rollback()
         raise HTTPException(503, "Document is approved but indexing failed; retry indexing after checking the vector service.") from exc
     return {"document_id": doc.id, "status": doc.status, "chunks_indexed": count}
+
+
+@router.delete("/documents/{document_id}", status_code=204)
+def remove_document(document_id: str, db: Session = Depends(get_db), user: User = Depends(require_roles(UserRole.admin))):
+    doc = db.get(KnowledgeDocument, document_id)
+    if not doc:
+        raise HTTPException(404, "Knowledge document not found")
+    if doc.indexed_at is not None:
+        try:
+            delete_document(doc.id)
+        except Exception as exc:
+            raise HTTPException(503, "Could not remove indexed chunks from the vector service; try again when it is available.") from exc
+    if doc.source_path:
+        Path(doc.source_path).unlink(missing_ok=True)
+    db.delete(doc)
+    db.commit()
+    return Response(status_code=204)

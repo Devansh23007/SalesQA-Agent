@@ -15,7 +15,7 @@ class Evidence(BaseModel):
     segment_ids: list[str] = Field(default_factory=list)
     start_seconds: float | None = None
     end_seconds: float | None = None
-    explanation: str
+    explanation: str = ""
 
 
 class CriterionResult(BaseModel):
@@ -24,7 +24,7 @@ class CriterionResult(BaseModel):
     score: float | None = None
     maximum: float = Field(gt=0)
     status: CriterionStatus
-    explanation: str
+    explanation: str = ""
     evidence: list[Evidence] = Field(default_factory=list)
     source_ids: list[str] = Field(default_factory=list)
 

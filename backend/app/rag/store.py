@@ -48,6 +48,10 @@ def approve_and_index(document: KnowledgeDocument) -> int:
     return index_document(document)
 
 
+def delete_document(document_id: str) -> None:
+    _collection().delete(where={"document_id": document_id})
+
+
 def retrieve(query: str, limit: int = 5) -> list[dict]:
     if limit <= 0:
         return []

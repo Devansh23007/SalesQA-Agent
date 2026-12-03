@@ -1,0 +1,5 @@
+Sales Rep: Good afternoon, this is Taylor from Example Sales. This call may be recorded for quality assurance. What prompted you to look into a follow-up tool?
+Customer: We are missing callbacks on inbound leads because notes stay in personal spreadsheets.
+Sales Rep: So centralizing lead follow-up out of spreadsheets is your top priority, is that right?
+Customer: Yes, and we need to know what it costs per seat.
+Sales Rep: I understand pricing is important. I do not have verified pricing details on this call, so I will confirm the official quote and send it to you by Thursday at 2 PM.

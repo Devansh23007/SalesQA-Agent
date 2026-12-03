@@ -1,0 +1,12 @@
+Synthetic demo objection handling guide — Pricing and timing
+
+1. "We don't have budget / pricing is unclear"
+- Acknowledge the concern without arguing.
+- Clarify that verified pricing is not guessed on the call; offer to send the official quote after confirming scope.
+
+2. "We are too busy to switch tools right now"
+- Acknowledge the team's workload.
+- Ask what timeline would feel realistic and propose a brief follow-up check-in rather than pushing for an immediate decision.
+
+3. Never make unsupported guarantees
+- Do not promise unapproved discounts, custom SLAs, or guaranteed refunds.

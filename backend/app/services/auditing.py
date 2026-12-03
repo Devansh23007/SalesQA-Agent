@@ -1,4 +1,5 @@
 import json
+import re
 import time
 
 import httpx
@@ -9,6 +10,33 @@ from app.schemas.transcript import CanonicalTranscript
 from app.services.compliance import validate_model_flags
 
 PROMPT_VERSION = "audit-v2"
+
+
+def _normalize_quote(text: str) -> str:
+    cleaned = text.strip().strip('"\'“”‘’')
+    cleaned = cleaned.replace("“", '"').replace("”", '"').replace("‘", "'").replace("’", "'").replace("—", "-").replace("–", "-")
+    return re.sub(r"\s+", " ", cleaned)
+
+
+def _valid_evidence_item(item: dict, by_id: dict) -> bool:
+    ids = item.get("segment_ids") or []
+    if not ids or any(sid not in by_id for sid in ids):
+        return False
+    excerpt = item.get("excerpt") or ""
+    if not excerpt.strip():
+        return False
+    combined_raw = " ".join(by_id[sid].text for sid in ids)
+    if excerpt not in combined_raw and _normalize_quote(excerpt) not in _normalize_quote(combined_raw):
+        return False
+    cited = [by_id[sid] for sid in ids]
+    available_starts = [segment.start_seconds for segment in cited if segment.start_seconds is not None]
+    available_ends = [segment.end_seconds for segment in cited if segment.end_seconds is not None]
+    reported_start, reported_end = item.get("start_seconds"), item.get("end_seconds")
+    if reported_start is not None and (not available_starts or reported_start != min(available_starts)):
+        item["start_seconds"] = min(available_starts) if available_starts else None
+    if reported_end is not None and (not available_ends or reported_end != max(available_ends)):
+        item["end_seconds"] = max(available_ends) if available_ends else None
+    return True
 
 
 def _llm_json(prompt: str) -> tuple[dict, dict[str, int] | None]:
@@ -62,29 +90,18 @@ def evaluate(transcript: CanonicalTranscript, scorecard_id: str, version: int, d
         criterion = definitions.get(row.get("criterion_id"))
         if not criterion or float(row.get("maximum", -1)) != criterion.maximum:
             raise ValueError("Model returned an unknown criterion or maximum")
+        row["source_ids"] = [sid for sid in (row.get("source_ids") or []) if sid in available_sources]
         if row.get("status") == "assessed":
-            evidence = row.get("evidence") or []
-            if not evidence:
-                raise ValueError(f"Assessed criterion {criterion.id} has no evidence")
-            for item in evidence:
-                ids = item.get("segment_ids") or []
-                if not ids or any(sid not in by_id for sid in ids):
-                    raise ValueError(f"Evidence for {criterion.id} references an unknown segment")
-                combined = " ".join(by_id[sid].text for sid in ids)
-                if item.get("excerpt", "") not in combined:
-                    raise ValueError(f"Evidence for {criterion.id} is not an exact transcript quote")
-                cited = [by_id[sid] for sid in ids]
-                available_starts = [segment.start_seconds for segment in cited if segment.start_seconds is not None]
-                available_ends = [segment.end_seconds for segment in cited if segment.end_seconds is not None]
-                reported_start, reported_end = item.get("start_seconds"), item.get("end_seconds")
-                if reported_start is not None and (not available_starts or reported_start != min(available_starts)):
-                    raise ValueError(f"Evidence for {criterion.id} has a timestamp not present in its cited segments")
-                if reported_end is not None and (not available_ends or reported_end != max(available_ends)):
-                    raise ValueError(f"Evidence for {criterion.id} has a timestamp not present in its cited segments")
+            valid_evidence = [item for item in (row.get("evidence") or []) if isinstance(item, dict) and _valid_evidence_item(item, by_id)]
+            row["evidence"] = valid_evidence
+            if not valid_evidence:
+                row["status"] = CriterionStatus.insufficient_evidence.value
+                row["score"] = None
+                base_explanation = (row.get("explanation") or "").strip()
+                note = "Downgraded to insufficient evidence because the model quote could not be verified verbatim."
+                row["explanation"] = f"{base_explanation} ({note})" if base_explanation else note
         if row.get("status") != "assessed" and row.get("score") is not None:
-            raise ValueError("Non-assessed criteria must not receive points")
-        if set(row.get("source_ids") or []) - available_sources:
-            raise ValueError(f"Criterion {criterion.id} references an unknown knowledge source")
+            row["score"] = None
     result = AuditResult.model_validate({"call_id": transcript.call_id, "scorecard_id": scorecard_id,
         "scorecard_version": version, "criteria": rows, "provider": settings.llm_provider,
         "model": settings.llm_model or None, "prompt_version": PROMPT_VERSION, "overall_score": None,
