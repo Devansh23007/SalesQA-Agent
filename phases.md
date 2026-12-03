@@ -373,3 +373,46 @@ Managers can identify trends from approved data.
 ### Gate E: Portfolio readiness
 
 Application is reproducible, documented, evaluated, and demonstrable.
+
+## 17. Implementation status (2026-12-03)
+
+This status reflects code present in the repository and checks actually
+run. “Implemented” does not mean every acceptance criterion has passed.
+
+  Phase   Status                         Remaining acceptance work
+  ------- ------------------------------ -----------------------------------
+  0       Implemented                    Run the complete documented stack
+  1       Implemented                    Run API and role integration tests
+  2       Implemented                    Run import and correction API tests
+  3       Implemented with limitation    Verify audio flow; diarization is
+                                          optional and unavailable
+  4       Implemented                    Add labeled expected-source queries
+                                          and measure retrieval quality
+  5       Implemented, provisional        QA-review benchmark labels and
+                                          measure on a representative set
+  6       Implemented, not evaluated     Measure model-identified flag
+                                          precision/recall on human labels
+  7       Implemented                    Run workflow/retry/idempotency tests
+  8       Implemented, assistant omitted Independently verify SQL metrics;
+                                          manager assistant is optional
+  9       Implemented, browser QA pending Exercise role-based journeys in UI
+  10      Not release-ready               Human-reviewed dataset, WER data,
+                                          full test run, and hosted demo remain
+
+### Verification performed in this workspace
+
+- `python -m compileall -q backend/app backend/migrations backend/tests`:
+  passed after the transcript correction changes.
+- `npm run build` from `frontend`: passed after the transcript review UI
+  changes.
+- `docker compose config --quiet`: passed before the transcript changes;
+  the Compose file itself was not changed.
+- `python -m pytest backend/tests`: not run; pytest is absent and package
+  installation failed because this environment could not resolve pypi.org.
+- Browser, live API/database/worker integration, and hosted deployment:
+  not verified in this session.
+
+Release gates A and B are implemented but require end-to-end verification;
+Gate C lacks a labeled retrieval set; Gate D lacks independent SQL
+verification; Gate E is not passed until tests, documentation, and a
+reproducible demo are verified.

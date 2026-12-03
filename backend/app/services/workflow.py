@@ -42,7 +42,8 @@ def auditing(state: AuditState) -> AuditState:
     if settings.llm_provider == "none":
         result = without_provider(state["transcript"], state["scorecard_id"], state["version"], state["definition"])
     else:
-        result = evaluate(state["transcript"], state["scorecard_id"], state["version"], state["definition"], state.get("sources", []))
+        result = evaluate(state["transcript"], state["scorecard_id"], state["version"],
+                          state["definition"], state.get("sources", []), state.get("rules", []))
     return {"result": result}
 
 
@@ -51,7 +52,13 @@ def validation(state: AuditState) -> AuditState:
 
 
 def compliance(state: AuditState) -> AuditState:
-    return {"flags": evaluate_rules(state["transcript"], state.get("rules", []))}
+    deterministic = evaluate_rules(state["transcript"], state.get("rules", []))
+    already_flagged = {flag["rule_id"] for flag in deterministic}
+    model_flags = [{"rule_id": finding.rule_id, "severity": finding.severity, "status": "potential",
+        "evidence": {"excerpt": finding.excerpt, "segment_ids": finding.segment_ids,
+                     "description": finding.explanation, "model_identified": True}}
+        for finding in state["result"].potential_compliance_flags if finding.rule_id not in already_flagged]
+    return {"flags": deterministic + model_flags}
 
 
 def coaching(state: AuditState) -> AuditState:

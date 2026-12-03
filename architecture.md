@@ -129,6 +129,12 @@ fabricate timestamps or speaker labels.
 
 ### 4.3 Canonical transcript
 
+Reviewer corrections create a new call transcript revision. The previous
+normalized transcript is retained with the reviewer and correction note;
+each audit records the revision it evaluated. A draft based on an older
+revision cannot be approved. Re-audit the corrected transcript to produce
+a current draft.
+
 ``` json
 {
   "call_id": "CALL_001",

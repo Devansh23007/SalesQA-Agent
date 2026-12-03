@@ -18,6 +18,37 @@ def evaluate_rules(transcript: CanonicalTranscript, rules: list[dict]) -> list[d
     return flags
 
 
+def validate_model_flags(candidates: list[dict], transcript: CanonicalTranscript, rules: list[dict]) -> list[dict]:
+    """Keep only model suggestions tied to an active rule and exact transcript evidence."""
+    by_id = {segment.segment_id: segment for segment in transcript.segments}
+    configured = {rule["id"]: rule for rule in rules}
+    accepted = []
+    seen: set[str] = set()
+    for candidate in candidates:
+        if not isinstance(candidate, dict):
+            continue
+        rule_id = candidate.get("rule_id")
+        if not isinstance(rule_id, str):
+            continue
+        rule = configured.get(rule_id)
+        ids = candidate.get("segment_ids") or []
+        excerpt = candidate.get("excerpt")
+        if not rule or rule_id in seen or candidate.get("severity") != rule["severity"]:
+            continue
+        if not isinstance(ids, list) or not ids or any(segment_id not in by_id for segment_id in ids):
+            continue
+        if not isinstance(candidate.get("explanation"), str) or not candidate["explanation"].strip():
+            continue
+        evidence_text = " ".join(by_id[segment_id].text for segment_id in ids)
+        if not isinstance(excerpt, str) or not excerpt or excerpt not in evidence_text:
+            continue
+        seen.add(rule_id)
+        accepted.append({"rule_id": rule_id, "severity": rule["severity"], "status": "potential",
+            "evidence": {"rule_name": rule["name"], "description": candidate["explanation"],
+                         "excerpt": excerpt, "segment_ids": ids, "model_identified": True}})
+    return accepted
+
+
 def run_rules(db: Session, audit_id: str, transcript: CanonicalTranscript) -> list[ComplianceFlag]:
     rules = db.scalars(select(ComplianceRule).where(ComplianceRule.is_active.is_(True))).all()
     return [ComplianceFlag(audit_id=audit_id, rule_id=item["rule_id"], severity=item["severity"],

@@ -1,5 +1,5 @@
 from app.core.config import settings
-from app.schemas.audit import ScorecardDefinition
+from app.schemas.audit import AuditResult, PotentialComplianceFinding, ScorecardDefinition
 from app.schemas.transcript import CanonicalTranscript, SourceType, SpeakerRole, TranscriptSegment
 from app.services import workflow
 
@@ -24,3 +24,23 @@ def test_workflow_persists_each_node_completion(monkeypatch):
     assert feedback
     assert sources == []
     assert flags == []
+
+
+def test_workflow_keeps_evidence_validated_model_compliance_flag():
+    transcript = CanonicalTranscript(call_id="call-1", source_type=SourceType.transcript,
+        segments=[TranscriptSegment(segment_id="s1", speaker_role=SpeakerRole.sales_rep,
+            text="Refund policy applies. The refund is guaranteed today.")])
+    result = AuditResult(call_id="call-1", scorecard_id="card-1", scorecard_version=1,
+        overall_score=8, denominator=10, provider="groq", criteria=[], potential_compliance_flags=[
+            PotentialComplianceFinding(rule_id="refund-claim", severity="high", excerpt="refund is guaranteed",
+                segment_ids=["s1"], explanation="The statement exceeds the configured policy.")])
+    state = {"transcript": transcript, "result": result,
+        "rules": [{"id":"refund-claim","name":"Refund promise","severity":"high",
+                   "required_phrase":"Refund policy applies"}]}
+
+    flags = workflow.compliance(state)["flags"]
+
+    assert len(flags) == 1
+    assert flags[0]["status"] == "potential"
+    assert flags[0]["evidence"]["excerpt"] == "refund is guaranteed"
+    assert flags[0]["evidence"]["model_identified"] is True

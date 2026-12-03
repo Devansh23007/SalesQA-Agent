@@ -137,7 +137,8 @@ def run_audit_job(self, job_id: str) -> dict[str, str]:
             result, feedback, sources, flag_results = run_audit_workflow(
                 transcript, card.id, card.version, definition, on_node=save_node, rules=rule_data)
             audit = Audit(call_id=call.id, processing_job_id=job.id, scorecard_id=card.id,
-                          scorecard_version=card.version, result_json=result.model_dump_json(),
+                          scorecard_version=card.version, transcript_revision=call.transcript_revision,
+                          result_json=result.model_dump_json(),
                           sources_json=json.dumps(sources), overall_score=result.overall_score,
                           denominator=result.denominator, status="draft", feedback_json=json.dumps(feedback))
             db.add(audit)

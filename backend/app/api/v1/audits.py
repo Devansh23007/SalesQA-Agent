@@ -52,9 +52,10 @@ def audit_call(call_id: str, scorecard_id: str, response: Response,
         raise HTTPException(404, "Active scorecard not found")
     if sum(len(segment.get("text", "")) for segment in json.loads(call.transcript_json).get("segments", [])) > settings.max_audit_transcript_chars:
         raise HTTPException(413, "Transcript exceeds the configured audit context limit")
-    default_key = hashlib.sha256(f"audit:{call.id}:{card.id}:{card.version}".encode()).hexdigest()
+    transcript_fingerprint = hashlib.sha256(call.transcript_json.encode()).hexdigest()
+    default_key = hashlib.sha256(f"audit:{call.id}:{card.id}:{card.version}:{transcript_fingerprint}".encode()).hexdigest()
     request_key = idempotency_key or default_key
-    fingerprint = hashlib.sha256(f"{call.id}:{card.id}:{card.version}".encode()).hexdigest()
+    fingerprint = hashlib.sha256(f"{call.id}:{card.id}:{card.version}:{transcript_fingerprint}".encode()).hexdigest()
     existing_job = db.scalar(select(ProcessingJob).where(
         ProcessingJob.call_id == call.id, ProcessingJob.job_type == "audit",
         ProcessingJob.idempotency_key == request_key))
@@ -116,6 +117,9 @@ def review_audit(audit_id: str, request: ReviewRequest, db: Session = Depends(ge
     raw_result = json.loads(audit.result_json)
     reviewed = json.loads(audit.reviewed_result_json or audit.result_json)
     card = db.get(Scorecard, audit.scorecard_id)
+    call = accessible_call(db, audit.call_id, user)
+    if request.decision == "approve" and audit.transcript_revision != call.transcript_revision:
+        raise HTTPException(409, "The transcript changed after this audit. Run a new audit before approving it.")
     definition = ScorecardDefinition.model_validate_json(card.definition_json)
     definitions = {c.id: c for c in definition.criteria}
     changes = []

@@ -2,14 +2,14 @@ import json
 from datetime import date, datetime, time, timezone
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import current_user, require_roles
 from app.core.config import settings
 from app.database.session import get_db
-from app.models import Call, ProcessingJob, Representative, User, UserRole
+from app.models import Audit, Call, ProcessingJob, Representative, TranscriptRevision, User, UserRole
 from app.schemas.transcript import CanonicalTranscript, TranscriptImportResponse
 from app.services.transcript_import import new_call_id, parse_transcript, read_upload
 from app.services.access import accessible_call
@@ -76,6 +76,7 @@ def get_call(call_id: str, db: Session = Depends(get_db), user: User = Depends(c
     call = accessible_call(db, call_id, user)
     job = db.scalar(select(ProcessingJob).where(ProcessingJob.call_id == call.id).order_by(ProcessingJob.created_at.desc()))
     return {"id": call.id, "source_type": call.source_type, "created_at": call.created_at,
+            "transcript_revision": call.transcript_revision,
             "processing_status": {"job_id": job.id, "job_type": job.job_type, "status": job.status,
                                   "stage": job.stage, "error": job.error_message,
                                   "attempt_count": job.attempt_count, "retryable": job.retryable,
@@ -84,12 +85,48 @@ def get_call(call_id: str, db: Session = Depends(get_db), user: User = Depends(c
             "transcript": CanonicalTranscript.model_validate_json(call.transcript_json) if call.transcript_json else None}
 
 
+@router.put("/{call_id}/transcript")
+def correct_transcript(call_id: str, transcript: CanonicalTranscript, note: str = Query(min_length=1, max_length=500),
+                       db: Session = Depends(get_db), user: User = Depends(require_roles(UserRole.admin, UserRole.qa_analyst))):
+    call = accessible_call(db, call_id, user)
+    if not call.transcript_json:
+        raise HTTPException(409, "A transcript must exist before it can be corrected")
+    if not note.strip():
+        raise HTTPException(422, "A correction note is required")
+    previous = CanonicalTranscript.model_validate_json(call.transcript_json)
+    if transcript.call_id not in (None, call.id):
+        raise HTTPException(422, "Transcript call_id does not match the requested call")
+    if transcript.source_type != previous.source_type:
+        raise HTTPException(422, "Transcript source type cannot be changed")
+    call.transcript_revision += 1
+    transcript.call_id = call.id
+    db.add(TranscriptRevision(call_id=call.id, revision=call.transcript_revision,
+                              transcript_json=previous.model_dump_json(), changed_by=user.id, note=note.strip()))
+    call.transcript_json = transcript.model_dump_json()
+    db.commit()
+    return {"call_id": call.id, "transcript_revision": call.transcript_revision,
+            "transcript": transcript, "audits_require_reprocessing": bool(db.scalar(select(Audit.id).where(Audit.call_id == call.id)))}
+
+
+@router.get("/{call_id}/transcript/revisions")
+def list_transcript_revisions(call_id: str, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    call = accessible_call(db, call_id, user)
+    rows = db.scalars(select(TranscriptRevision).where(TranscriptRevision.call_id == call.id)
+                      .order_by(TranscriptRevision.revision.desc())).all()
+    return [{"revision": row.revision, "changed_by": row.changed_by, "note": row.note,
+             "created_at": row.created_at, "transcript": json.loads(row.transcript_json)} for row in rows]
+
+
 @router.get("/{call_id}/audits")
 def get_call_audits(call_id: str, db: Session = Depends(get_db), user: User = Depends(current_user)):
     from app.models import Audit
     accessible_call(db, call_id, user)
     rows = db.scalars(select(Audit).where(Audit.call_id == call_id).order_by(Audit.created_at.desc())).all()
-    return [{"audit_id": row.id, "job_id": row.processing_job_id, "status": row.status, "result": json.loads(row.reviewed_result_json or row.result_json),
+    current_call = db.get(Call, call_id)
+    return [{"audit_id": row.id, "job_id": row.processing_job_id, "status": row.status,
+             "transcript_revision": row.transcript_revision,
+             "outdated": row.transcript_revision != current_call.transcript_revision,
+             "result": json.loads(row.reviewed_result_json or row.result_json),
              "ai_result": json.loads(row.result_json), "feedback": json.loads(row.feedback_json or "{}"),
              "sources": json.loads(row.sources_json or "[]"),
              "reviewed_score": row.reviewed_overall_score} for row in rows]
