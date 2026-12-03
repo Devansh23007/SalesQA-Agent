@@ -1,14 +1,16 @@
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pathlib import Path
 import json
+from datetime import datetime, timezone
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import current_user, require_roles
 from app.core.config import settings
 from app.database.session import get_db
-from app.models import Call, ProcessingJob, User, UserRole
+from app.models import Audit, Call, ProcessingJob, Representative, User, UserRole
 from app.services.transcript_import import new_call_id, read_upload
-from app.workers.tasks import transcribe_call
+from app.workers.tasks import run_audit_job, transcribe_call
 from fastapi.responses import FileResponse
 
 router = APIRouter(tags=["jobs"])
@@ -16,7 +18,8 @@ ALLOWED_AUDIO = {".wav", ".mp3", ".m4a"}
 
 
 @router.post("/calls/audio", status_code=202)
-async def upload_audio(file: UploadFile = File(...), db: Session = Depends(get_db), user: User = Depends(require_roles(UserRole.admin, UserRole.qa_analyst))):
+async def upload_audio(file: UploadFile = File(...), representative_id: str | None = Form(None),
+                       db: Session = Depends(get_db), user: User = Depends(require_roles(UserRole.admin, UserRole.qa_analyst))):
     filename = Path(file.filename or "").name
     suffix = Path(filename).suffix.lower()
     if suffix not in ALLOWED_AUDIO:
@@ -25,19 +28,25 @@ async def upload_audio(file: UploadFile = File(...), db: Session = Depends(get_d
     has_mp3_frame = len(content) > 1 and content[0] == 0xFF and (content[1] & 0xE0) == 0xE0
     if not (content.startswith(b"RIFF") or content.startswith(b"ID3") or content[4:8] == b"ftyp" or has_mp3_frame):
         raise HTTPException(415, "File content does not match a supported audio format")
+    if representative_id and not db.get(Representative, representative_id):
+        raise HTTPException(422, "Representative does not exist")
     call_id = new_call_id()
     upload_dir = Path(settings.upload_dir)
     upload_dir.mkdir(parents=True, exist_ok=True)
     path = upload_dir / f"{call_id}_{filename}"
     path.write_bytes(content)
-    call = Call(id=call_id, source_type="audio", original_filename=filename, source_path=str(path))
+    call = Call(id=call_id, representative_id=representative_id, source_type="audio", original_filename=filename, source_path=str(path))
     job = ProcessingJob(call_id=call_id, status="queued", stage="uploaded")
     db.add_all([call, job])
     db.commit()
     try:
-        transcribe_call.delay(job.id)
+        task = transcribe_call.delay(job.id)
+        job.celery_task_id = task.id
+        db.commit()
     except Exception as exc:
-        job.status, job.stage, job.error_message = "failed", "queued", "Unable to enqueue transcription job"
+        job.status, job.stage, job.retryable = "failed", "failed", True
+        job.error_message = "Unable to enqueue transcription job; confirm that the worker is running."
+        job.finished_at = datetime.now(timezone.utc)
         db.commit()
         raise HTTPException(503, "Audio saved but transcription queue is unavailable") from exc
     return {"call_id": call_id, "job_id": job.id, "status": job.status}
@@ -52,7 +61,11 @@ def get_job(job_id: str, db: Session = Depends(get_db), user: User = Depends(cur
         from app.services.access import accessible_call
         accessible_call(db, job.call_id, user)
     return {"job_id": job.id, "call_id": job.call_id, "status": job.status,
-            "job_type": job.job_type, "stage": job.stage, "nodes": json.loads(job.node_status_json or "{}"), "error": job.error_message}
+            "job_type": job.job_type, "stage": job.stage, "nodes": json.loads(job.node_status_json or "{}"),
+            "error": job.error_message, "attempt_count": job.attempt_count, "retryable": job.retryable,
+            "started_at": job.started_at, "finished_at": job.finished_at, "updated_at": job.updated_at,
+            "audit_id": db.scalar(select(Audit.id).where(Audit.processing_job_id == job.id))
+            if job.job_type == "audit" else None}
 
 
 @router.post("/jobs/{job_id}/retry", status_code=202)
@@ -60,20 +73,41 @@ def retry_job(job_id: str, db: Session = Depends(get_db), user: User = Depends(r
     job = db.get(ProcessingJob, job_id)
     if not job or not job.call_id:
         raise HTTPException(404, "Processing job not found")
-    if job.job_type != "transcription" or job.status != "failed":
-        raise HTTPException(409, "Only failed transcription jobs can be retried")
+    stale_cutoff = datetime.now(timezone.utc).timestamp() - 15 * 60
+    updated_at = job.updated_at or job.created_at
+    if updated_at and updated_at.tzinfo is None:
+        updated_at = updated_at.replace(tzinfo=timezone.utc)
+    stale = job.status in {"queued", "processing", "retry_wait"} and updated_at and updated_at.timestamp() < stale_cutoff
+    if job.status != "failed" and not stale:
+        raise HTTPException(409, "Only failed jobs or jobs inactive for 15 minutes can be retried")
     call = db.get(Call, job.call_id)
-    if not call or not call.source_path or not Path(call.source_path).is_file():
-        raise HTTPException(404, "Original audio file is unavailable")
-    job.status, job.stage, job.error_message = "queued", "uploaded", None
+    if not call:
+        raise HTTPException(404, "Call not found")
+    if job.job_type == "transcription":
+        if not call.source_path or not Path(call.source_path).is_file():
+            raise HTTPException(404, "Original audio file is unavailable")
+        task_fn, job.stage = transcribe_call, "uploaded"
+    elif job.job_type == "audit":
+        if not call.transcript_json or not job.scorecard_id or not job.scorecard_version:
+            raise HTTPException(409, "Audit inputs are unavailable; create a new audit request")
+        task_fn, job.stage = run_audit_job, "queued"
+    else:
+        raise HTTPException(409, "This job type cannot be retried")
+    job.status, job.error_message, job.retryable = "queued", None, False
+    job.finished_at = None
+    job.updated_at = datetime.now(timezone.utc)
     db.commit()
     try:
-        transcribe_call.delay(job.id)
-    except Exception as exc:
-        job.status, job.error_message = "failed", "Unable to enqueue transcription job"
+        task = task_fn.delay(job.id)
+        job.celery_task_id = task.id
         db.commit()
-        raise HTTPException(503, "Transcription queue is unavailable") from exc
-    return {"job_id": job.id, "status": job.status}
+    except Exception as exc:
+        job.status, job.stage, job.retryable = "failed", "failed", True
+        job.error_message = "Unable to enqueue job; check that the worker is running."
+        job.finished_at = datetime.now(timezone.utc)
+        db.commit()
+        raise HTTPException(503, job.error_message) from exc
+    return {"job_id": job.id, "status": job.status, "job_type": job.job_type}
 
 
 @router.get("/calls/{call_id}/audio")

@@ -1,4 +1,5 @@
 from enum import Enum
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -14,7 +15,7 @@ class Evidence(BaseModel):
     segment_ids: list[str] = Field(default_factory=list)
     start_seconds: float | None = None
     end_seconds: float | None = None
-    explanation: str
+    explanation: str = ""
 
 
 class CriterionResult(BaseModel):
@@ -23,9 +24,17 @@ class CriterionResult(BaseModel):
     score: float | None = None
     maximum: float = Field(gt=0)
     status: CriterionStatus
-    explanation: str
+    explanation: str = ""
     evidence: list[Evidence] = Field(default_factory=list)
     source_ids: list[str] = Field(default_factory=list)
+
+
+class PotentialComplianceFinding(BaseModel):
+    rule_id: str
+    severity: Literal["low", "medium", "high", "critical"]
+    excerpt: str = Field(min_length=1)
+    segment_ids: list[str] = Field(min_length=1)
+    explanation: str = Field(min_length=1)
 
 
 class AuditResult(BaseModel):
@@ -35,10 +44,15 @@ class AuditResult(BaseModel):
     overall_score: float | None
     denominator: float
     criteria: list[CriterionResult]
+    potential_compliance_flags: list[PotentialComplianceFinding] = Field(default_factory=list)
     provider: str
     model: str | None = None
     prompt_version: str = "audit-v1"
     review_status: str = "draft"
+    latency_ms: int | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    estimated_cost_usd: float | None = None
 
 
 class CriterionDefinition(BaseModel):

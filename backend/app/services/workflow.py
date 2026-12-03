@@ -1,3 +1,4 @@
+import logging
 from typing import TypedDict
 from collections.abc import Callable
 
@@ -6,10 +7,13 @@ from langgraph.graph import END, START, StateGraph
 from app.rag.store import retrieve
 from app.schemas.audit import AuditResult, ScorecardDefinition
 from app.schemas.transcript import CanonicalTranscript
+from app.core.config import settings
 from app.services.auditing import evaluate, without_provider
 from app.services.feedback import build_feedback
 from app.services.scoring import calculate_overall
 from app.services.compliance import evaluate_rules
+
+logger = logging.getLogger(__name__)
 
 
 class AuditState(TypedDict, total=False):
@@ -18,6 +22,7 @@ class AuditState(TypedDict, total=False):
     version: int
     definition: ScorecardDefinition
     sources: list[dict]
+    retrieval_error: str | None
     result: AuditResult
     feedback: dict
     rules: list[dict]
@@ -25,25 +30,27 @@ class AuditState(TypedDict, total=False):
 
 
 def normalize(state: AuditState) -> AuditState:
-    return {"transcript": CanonicalTranscript.model_validate(state["transcript"]), "sources": []}
+    return {"transcript": CanonicalTranscript.model_validate(state["transcript"]), "sources": [], "retrieval_error": None}
 
 
 def retrieval(state: AuditState) -> AuditState:
     query = " ".join(segment.text for segment in state["transcript"].segments)[:4000]
+    if not query:
+        return {"sources": [], "retrieval_error": None}
     try:
-        sources = retrieve(query, limit=8) if query else []
-    except Exception:
-        sources = []
-    return {"sources": sources}
+        sources = retrieve(query, limit=8)
+        return {"sources": sources, "retrieval_error": None}
+    except Exception as exc:
+        logger.warning("RAG retrieval failed (%s); continuing audit without knowledge sources", type(exc).__name__, exc_info=True)
+        return {"sources": [], "retrieval_error": f"Knowledge retrieval unavailable ({type(exc).__name__})."}
 
 
 def auditing(state: AuditState) -> AuditState:
-    try:
-        result = evaluate(state["transcript"], state["scorecard_id"], state["version"], state["definition"], state.get("sources", []))
-    except RuntimeError as exc:
-        if "not configured" not in str(exc):
-            raise
+    if settings.llm_provider == "none":
         result = without_provider(state["transcript"], state["scorecard_id"], state["version"], state["definition"])
+    else:
+        result = evaluate(state["transcript"], state["scorecard_id"], state["version"],
+                          state["definition"], state.get("sources", []), state.get("rules", []))
     return {"result": result}
 
 
@@ -52,7 +59,13 @@ def validation(state: AuditState) -> AuditState:
 
 
 def compliance(state: AuditState) -> AuditState:
-    return {"flags": evaluate_rules(state["transcript"], state.get("rules", []))}
+    deterministic = evaluate_rules(state["transcript"], state.get("rules", []))
+    already_flagged = {flag["rule_id"] for flag in deterministic}
+    model_flags = [{"rule_id": finding.rule_id, "severity": finding.severity, "status": "potential",
+        "evidence": {"excerpt": finding.excerpt, "segment_ids": finding.segment_ids,
+                     "description": finding.explanation, "model_identified": True}}
+        for finding in state["result"].potential_compliance_flags if finding.rule_id not in already_flagged]
+    return {"flags": deterministic + model_flags}
 
 
 def coaching(state: AuditState) -> AuditState:
@@ -73,12 +86,22 @@ audit_graph = builder.compile()
 
 
 def run_audit_workflow(transcript: CanonicalTranscript, scorecard_id: str, version: int, definition: ScorecardDefinition,
-                       on_node: Callable[[str], None] | None = None, rules: list[dict] | None = None):
+                       on_node: Callable[[str, str], None] | None = None, rules: list[dict] | None = None):
     state: AuditState = {"transcript": transcript, "scorecard_id": scorecard_id, "version": version,
                          "definition": definition, "rules": rules or []}
-    for update in audit_graph.stream(state, stream_mode="updates"):
-        for node_name, delta in update.items():
-            state.update(delta)
-            if on_node:
-                on_node(node_name)
+    node_order = ("normalize", "retrieve", "audit", "validate", "compliance", "feedback")
+    completed: set[str] = set()
+    try:
+        for update in audit_graph.stream(state, stream_mode="updates"):
+            for node_name, delta in update.items():
+                state.update(delta)
+                completed.add(node_name)
+                if on_node:
+                    node_status = "degraded" if node_name == "retrieve" and state.get("retrieval_error") else "completed"
+                    on_node(node_name, node_status)
+    except Exception:
+        if on_node:
+            next_node = next((name for name in node_order if name not in completed), "workflow")
+            on_node(next_node, "failed")
+        raise
     return state["result"], state["feedback"], state.get("sources", []), state.get("flags", [])

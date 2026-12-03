@@ -1,9 +1,11 @@
 import json
+import hashlib
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Response
 import math
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import current_user, require_roles
@@ -11,11 +13,10 @@ from app.database.session import get_db
 from app.models import Audit, Call, ComplianceFlag, ComplianceRule, ProcessingJob, ReviewEvent, Scorecard, User, UserRole
 from app.schemas.audit import ScorecardDefinition
 from app.schemas.review import ReviewRequest
-from app.schemas.transcript import CanonicalTranscript
-from app.services.scoring import calculate_overall
-from app.services.workflow import run_audit_workflow
 from app.services.access import accessible_call, accessible_audit
 from app.core.config import settings
+from app.services.scoring import calculate_overall
+from app.workers.tasks import run_audit_job
 
 router = APIRouter(tags=["audits"])
 
@@ -39,53 +40,66 @@ def list_scorecards(db: Session = Depends(get_db), user: User = Depends(current_
     return [{"scorecard_id": c.id, "name": c.name, "version": c.version, "definition": json.loads(c.definition_json)} for c in cards]
 
 
-@router.post("/calls/{call_id}/audit", status_code=201)
-def audit_call(call_id: str, scorecard_id: str, db: Session = Depends(get_db), user: User = Depends(require_roles(UserRole.admin, UserRole.qa_analyst))):
+@router.post("/calls/{call_id}/audit", status_code=202)
+def audit_call(call_id: str, scorecard_id: str, response: Response,
+               idempotency_key: str | None = Header(default=None, alias="Idempotency-Key", max_length=128),
+               db: Session = Depends(get_db), user: User = Depends(require_roles(UserRole.admin, UserRole.qa_analyst))):
     call = accessible_call(db, call_id, user)
     card = db.get(Scorecard, scorecard_id)
     if not call or not call.transcript_json:
         raise HTTPException(404, "Call transcript not found")
     if not card or not card.is_active:
         raise HTTPException(404, "Active scorecard not found")
-    existing = db.scalar(select(Audit).where(Audit.call_id == call_id, Audit.scorecard_id == card.id,
-        Audit.scorecard_version == card.version, Audit.status == "draft").order_by(Audit.created_at.desc()))
-    if existing:
-        return {"audit_id": existing.id, "status": existing.status, "result": json.loads(existing.result_json),
-                "feedback": json.loads(existing.feedback_json or "{}"), "sources": json.loads(existing.sources_json or "[]")}
-    transcript = CanonicalTranscript.model_validate_json(call.transcript_json)
-    if sum(len(segment.text) for segment in transcript.segments) > settings.max_audit_transcript_chars:
+    if sum(len(segment.get("text", "")) for segment in json.loads(call.transcript_json).get("segments", [])) > settings.max_audit_transcript_chars:
         raise HTTPException(413, "Transcript exceeds the configured audit context limit")
-    definition = ScorecardDefinition.model_validate_json(card.definition_json)
-    job = ProcessingJob(call_id=call.id, job_type="audit", status="processing", stage="normalizing", node_status_json="{}")
+    transcript_fingerprint = hashlib.sha256(call.transcript_json.encode()).hexdigest()
+    default_key = hashlib.sha256(f"audit:{call.id}:{card.id}:{card.version}:{transcript_fingerprint}".encode()).hexdigest()
+    request_key = idempotency_key or default_key
+    fingerprint = hashlib.sha256(f"{call.id}:{card.id}:{card.version}:{transcript_fingerprint}".encode()).hexdigest()
+    existing_job = db.scalar(select(ProcessingJob).where(
+        ProcessingJob.call_id == call.id, ProcessingJob.job_type == "audit",
+        ProcessingJob.idempotency_key == request_key))
+    if existing_job:
+        if existing_job.request_fingerprint != fingerprint:
+            raise HTTPException(409, "Idempotency-Key was already used for a different audit request")
+        response.status_code = 200
+        existing_audit = db.scalar(select(Audit).where(Audit.processing_job_id == existing_job.id))
+        return {"job_id": existing_job.id, "status": existing_job.status, "stage": existing_job.stage,
+                "attempt_count": existing_job.attempt_count, "retryable": existing_job.retryable,
+                "error": existing_job.error_message, "audit_id": existing_audit.id if existing_audit else None}
+    job = ProcessingJob(call_id=call.id, job_type="audit", status="queued", stage="queued",
+                        node_status_json="{}", idempotency_key=request_key,
+                        request_fingerprint=fingerprint, scorecard_id=card.id,
+                        scorecard_version=card.version, requested_by=user.id)
     db.add(job)
-    db.commit()
-    node_status = {}
-    def save_node(node_name: str):
-        node_status[node_name] = "completed"
-        job.stage, job.node_status_json = node_name, json.dumps(node_status)
-        db.commit()
     try:
-        rules = db.scalars(select(ComplianceRule).where(ComplianceRule.is_active.is_(True))).all()
-        rule_data = [{"id": r.id, "name": r.name, "required_phrase": r.required_phrase, "severity": r.severity} for r in rules]
-        result, feedback, sources, flag_results = run_audit_workflow(
-            transcript, card.id, card.version, definition, on_node=save_node, rules=rule_data)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        existing_job = db.scalar(select(ProcessingJob).where(
+            ProcessingJob.call_id == call.id, ProcessingJob.job_type == "audit",
+            ProcessingJob.idempotency_key == request_key))
+        if not existing_job or existing_job.request_fingerprint != fingerprint:
+            raise HTTPException(409, "Audit request could not be deduplicated")
+        response.status_code = 200
+        existing_audit = db.scalar(select(Audit).where(Audit.processing_job_id == existing_job.id))
+        return {"job_id": existing_job.id, "status": existing_job.status, "stage": existing_job.stage,
+                "attempt_count": existing_job.attempt_count, "retryable": existing_job.retryable,
+                "error": existing_job.error_message, "audit_id": existing_audit.id if existing_audit else None}
+    try:
+        task = run_audit_job.delay(job.id)
+        job.celery_task_id = task.id
+        db.commit()
     except Exception as exc:
         db.rollback()
         job = db.get(ProcessingJob, job.id)
-        job.status, job.stage = "failed", "failed"
-        job.error_message = "Audit workflow failed; check provider configuration and server logs."
+        job.status, job.stage, job.retryable = "failed", "failed", True
+        job.error_message = "Audit job could not be queued. Retry it after confirming the worker is running."
+        job.finished_at = datetime.now(timezone.utc)
         db.commit()
-        raise HTTPException(502, "Audit workflow failed. Check provider configuration and server logs.") from exc
-    audit = Audit(call_id=call_id, scorecard_id=card.id, scorecard_version=card.version,
-                  result_json=result.model_dump_json(), sources_json=json.dumps(sources), overall_score=result.overall_score,
-                  denominator=result.denominator, status="draft", feedback_json=json.dumps(feedback))
-    db.add(audit)
-    db.flush()
-    db.add_all([ComplianceFlag(audit_id=audit.id, rule_id=flag["rule_id"], severity=flag["severity"],
-        status=flag["status"], evidence_json=json.dumps(flag["evidence"])) for flag in flag_results])
-    job.status, job.stage = "completed", "awaiting_review"
-    db.commit()
-    return {"audit_id": audit.id, "job_id": job.id, "status": audit.status, "result": result, "feedback": feedback, "sources": sources}
+        raise HTTPException(503, job.error_message) from exc
+    return {"job_id": job.id, "status": job.status, "stage": job.stage,
+            "attempt_count": job.attempt_count, "retryable": job.retryable, "audit_id": None}
 
 
 @router.get("/audits/{audit_id}")
@@ -103,6 +117,9 @@ def review_audit(audit_id: str, request: ReviewRequest, db: Session = Depends(ge
     raw_result = json.loads(audit.result_json)
     reviewed = json.loads(audit.reviewed_result_json or audit.result_json)
     card = db.get(Scorecard, audit.scorecard_id)
+    call = accessible_call(db, audit.call_id, user)
+    if request.decision == "approve" and audit.transcript_revision != call.transcript_revision:
+        raise HTTPException(409, "The transcript changed after this audit. Run a new audit before approving it.")
     definition = ScorecardDefinition.model_validate_json(card.definition_json)
     definitions = {c.id: c for c in definition.criteria}
     changes = []

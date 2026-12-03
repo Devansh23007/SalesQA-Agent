@@ -30,6 +30,7 @@ services:
     volumes:
       - redis_data:/data
   api:
+    image: salesqa-backend:latest
     build:
       context: .
       dockerfile: backend/Dockerfile
@@ -39,6 +40,7 @@ services:
       REDIS_URL: redis://redis:6379/0
       CHROMA_URL: http://chroma:8000
       UPLOAD_DIR: /app/backend/data/uploads
+      FRONTEND_ORIGIN: http://localhost:5173,http://localhost:5174
     ports:
       - "8000:8000"
     volumes:
@@ -51,9 +53,7 @@ services:
       chroma:
         condition: service_started
   worker:
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
+    image: salesqa-backend:latest
     command: ["celery", "-A", "app.workers.celery_app.celery_app", "worker", "--loglevel=info"]
     env_file: .env
     environment:

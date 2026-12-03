@@ -1,0 +1,28 @@
+{
+  "dataset_name": "salesqa-synthetic-smoke-v1",
+  "status": "pending_human_review",
+  "notice": "Provisional project-authored labels only. A QA analyst must review and approve references before reporting model quality as validated.",
+  "cases": [
+    {
+      "case_id": "synthetic-first-call-001",
+      "transcript": "../../sample_data/transcripts/synthetic_first_call.json",
+      "scorecard": "../../sample_data/scorecards/initial.json",
+      "query": "follow-up task management, pricing, and call recording disclosure",
+      "expected_source_ids": [],
+      "rules": [
+        {"id": "test-recording-disclosure-v1", "name": "Recording disclosure smoke check", "required_phrase": "This call may be recorded", "severity": "high"}
+      ],
+      "expected_flag_rule_ids": ["test-recording-disclosure-v1"],
+      "criteria": {
+        "opening": {"status": "assessed", "score": 9.0},
+        "clarity": {"status": "assessed", "score": 14.0},
+        "needs": {"status": "assessed", "score": 13.0},
+        "product_knowledge": {"status": "insufficient_evidence", "score": null},
+        "pitch": {"status": "assessed", "score": 13.0},
+        "objections": {"status": "not_applicable", "score": null},
+        "closing": {"status": "assessed", "score": 6.0},
+        "disclosures": {"status": "insufficient_evidence", "score": null}
+      }
+    }
+  ]
+}

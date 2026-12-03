@@ -55,6 +55,19 @@ def create_representative(payload: RepresentativeInput, db: Session = Depends(ge
     return {"representative_id": rep.id, "name": rep.name, "team_id": rep.team_id}
 
 
+@router.get("/representatives")
+def list_representatives(team_id: str | None = None, db: Session = Depends(get_db),
+                         user: User = Depends(require_roles(UserRole.admin, UserRole.qa_analyst, UserRole.sales_manager))):
+    query = select(Representative).order_by(Representative.name)
+    scoped_team_id = user.team_id if user.role == UserRole.sales_manager else team_id
+    if user.role == UserRole.sales_manager and not scoped_team_id:
+        return []
+    if scoped_team_id:
+        query = query.where(Representative.team_id == scoped_team_id)
+    return [{"representative_id": row.id, "name": row.name, "email": row.email, "team_id": row.team_id}
+            for row in db.scalars(query).all()]
+
+
 @router.post("/users", status_code=201)
 def create_user(payload: UserInput, db: Session = Depends(get_db), user: User = Depends(require_roles(UserRole.admin))):
     email = str(payload.email).lower()

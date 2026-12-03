@@ -48,10 +48,22 @@ def approve_and_index(document: KnowledgeDocument) -> int:
     return index_document(document)
 
 
+def delete_document(document_id: str) -> None:
+    _collection().delete(where={"document_id": document_id})
+
+
 def retrieve(query: str, limit: int = 5) -> list[dict]:
+    if limit <= 0:
+        return []
     collection = _collection()
+    total = collection.count() if hasattr(collection, "count") else None
+    if total == 0:
+        return []
+    fetch_limit = max(limit * 4, limit)
+    if isinstance(total, int) and total > 0:
+        fetch_limit = min(total, fetch_limit)
     vector = _embedder().encode([query]).tolist()[0]
-    result = collection.query(query_embeddings=[vector], n_results=limit, where={"status": "approved"})
+    result = collection.query(query_embeddings=[vector], n_results=fetch_limit, where={"status": "approved"})
     docs = result.get("documents", [[]])[0]
     metas = result.get("metadatas", [[]])[0]
     distances = result.get("distances", [[]])[0]
@@ -67,4 +79,6 @@ def retrieve(query: str, limit: int = 5) -> list[dict]:
         if (starts and starts > now) or (ends and ends < now):
             continue
         results.append({**meta, "source_id": meta["document_id"], "text": text, "relevance": 1 / (1 + distance)})
+        if len(results) >= limit:
+            break
     return results
