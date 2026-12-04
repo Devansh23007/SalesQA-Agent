@@ -1,124 +1,102 @@
 # SalesQA AI
 
-**SalesQA AI** is a human-reviewed sales call auditing and coaching platform. Instead of letting an LLM hand out unverified scores, it pairs a controlled **LangGraph** audit pipeline with deterministic scoring, strict transcript-evidence checks, and a human review workflow.
+SalesQA AI helps a quality assurance (QA) team review sales calls consistently. It turns a call recording or transcript into an **evidence-linked audit draft**: the draft shows how the call compares with a scorecard, points to supporting transcript quotes, flags possible compliance issues, and suggests coaching feedback.
 
-AI output is always treated as an **advisory draft**—an authorized QA analyst reviews the evidence, confirms or dismisses compliance flags, and approves the final score before it ever counts toward team analytics.
+The system is designed to support human reviewers, not replace them. An AI-generated result is a draft. A QA analyst checks the evidence, confirms or dismisses possible findings, and approves the final score. Only approved audits are used in team analytics.
 
----
+> This repository is an MVP and includes synthetic demo data. See [Current scope and limitations](#current-scope-and-limitations) before interpreting results as production or model-accuracy claims.
 
-## How the Agent Works
+## What you can do
 
-Whether you upload an **audio recording** (`.wav`, `.mp3`, `.m4a`) or a **text transcript** (`.txt`, `.csv`, `.json`), both converge into a single `CanonicalTranscript` format and flow through a 6-step LangGraph pipeline:
+- Upload a call recording or import a transcript.
+- Review the transcript and correct it when needed.
+- Compare a call with a configurable scorecard and your team's approved guidance, such as sales playbooks, product information, and compliance rules.
+- Inspect the evidence behind each criterion and review possible compliance findings.
+- Approve or reject the audit draft, then use approved audits in analytics.
+- Manage users with administrator, QA analyst, and sales manager roles.
 
-1. **Normalize** — Validates transcript segments, speaker roles (`sales_rep`, `customer`, `other`, `unknown`), and timestamps without ever inventing missing metadata.
-2. **Retrieve (RAG)** — Queries ChromaDB (`all-MiniLM-L6-v2` embeddings) for **approved**, in-date company documents (SOPs, product specs, scripts, objection guides, compliance rules). If the vector store is unavailable, the step is marked `degraded` rather than failing silently.
-3. **Audit** — Calls your configured LLM provider (**Groq** or **Gemini**, or `none` for a safe non-assessed draft) with the scorecard criteria, active compliance rules, and retrieved passages. Every `assessed` criterion must cite real transcript `segment_ids` and verbatim quotes—unverifiable quotes are downgraded to `insufficient_evidence` (`score: null`).
-4. **Validate & Score** — Deterministic Python calculates the overall percentage, excluding `insufficient_evidence` and `not_applicable` criteria from the denominator so missing context doesn't skew scores.
-5. **Compliance** — Runs deterministic exact-phrase checks for required disclosures and merges evidence-validated model-suggested flags as `potential` findings for human review.
-6. **Feedback** — Builds structured coaching strengths and next-step improvements tied directly to the observed criteria.
+## How it works
 
-### Key Guardrails
-- **Transcript Revision Locking**: Editing a transcript increments `transcript_revision` and archives the previous version. Any draft audit tied to an older revision is blocked from approval (`409 Conflict`) until re-run.
-- **Role-Based Access**: Enforces `admin`, `qa_analyst`, and `sales_manager` permissions (managers only see their own team's data).
-- **Idempotent Async Jobs**: Transcription and auditing run in Celery + Redis with `Idempotency-Key` deduplication, per-node progress tracking, and bounded retries.
+1. **Add a call.** Upload an audio file (`.wav`, `.mp3`, or `.m4a`) for transcription, or import a transcript (`.txt`, `.csv`, or `.json`). Both routes are converted into a common transcript format with speaker and timestamp fields where available.
+2. **Prepare the review.** The transcript can be checked and edited. Editing creates a new transcript revision so an audit based on an older version cannot accidentally be approved.
+3. **Gather relevant guidance.** The system searches the knowledge base for approved, in-date company material related to the call and scorecard. This gives the audit context such as product facts, sales practices, and compliance requirements.
+4. **Create an audit draft.** The configured language model reviews the transcript alongside the scorecard and retrieved guidance. For an assessed criterion, it must provide a quote and transcript segment reference. If that evidence cannot be verified, the criterion is marked as having insufficient evidence rather than receiving an unsupported score.
+5. **Calculate and check results.** Application code calculates the score from eligible criteria. It also checks required disclosure phrases and records possible issues for review. Criteria marked not applicable or with insufficient evidence are left out of the score calculation.
+6. **Review and approve.** A QA analyst checks the cited evidence, resolves possible findings, and approves or rejects the draft. Approved audits can then appear in analytics and support coaching conversations.
 
----
+## Why the review step matters
 
-## Tech Stack
+Language models can make mistakes. SalesQA AI therefore keeps their output as a recommendation until a person reviews it. The application checks that cited quotes match the transcript and calculates scores in application code. Possible compliance issues are surfaced for review, rather than treated as confirmed violations automatically.
 
-- **Backend**: Python 3.12+, FastAPI, SQLAlchemy 2.0, Alembic, PostgreSQL
-- **Agent & RAG**: LangGraph, ChromaDB, Sentence Transformers (`all-MiniLM-L6-v2`), Groq / Gemini HTTP adapters
-- **Audio & Reports**: Celery, Redis, `faster-whisper` + FFmpeg, ReportLab (PDF), `openpyxl` (XLSX)
-- **Frontend**: React 19, TypeScript, Vite
+If the knowledge base is unavailable, the workflow records that retrieval was degraded instead of pretending it used company guidance. If no language model is configured, the system can produce a non-assessed draft rather than inventing criterion scores.
 
----
+## Technology
 
-## Quick Start (Docker Compose)
+- **Frontend:** React, TypeScript, and Vite
+- **API and application:** Python, FastAPI, SQLAlchemy, and Alembic
+- **Audit workflow:** LangGraph, with configurable Groq or Gemini model providers
+- **Knowledge search:** ChromaDB and Sentence Transformers embeddings
+- **Data and background jobs:** PostgreSQL, Redis, and Celery
+- **Audio transcription and reports:** faster-whisper, FFmpeg, ReportLab, and openpyxl
 
-Copy `.env.example` to `.env`, set a random `SECRET_KEY`, and optionally configure `LLM_PROVIDER` (`groq` or `gemini`), `LLM_MODEL`, and `LLM_API_KEY`:
+## Run locally with Docker Compose
+
+### Requirements
+
+- Docker Desktop with Docker Compose
+- An API key for Groq or Gemini if you want model-assisted audit drafts. The app can also run with the model provider set to `none`.
+
+### Start the app
+
+Create a local environment file and set a strong, private `SECRET_KEY`. To enable model-assisted drafts, set `LLM_PROVIDER` to `groq` or `gemini`, and configure `LLM_MODEL` and `LLM_API_KEY` as appropriate.
 
 ```powershell
 Copy-Item .env.example .env
+```
+
+Then build and start the services:
+
+```powershell
 docker compose up -d --build
 ```
 
-Create your first administrator account (this also seeds the starter 8-criterion scorecard):
+Create the first administrator account:
 
 ```powershell
 docker compose exec api python -m app.cli create-admin --email admin@example.test --name "QA Admin" --password "Replace-With-A-Strong-Local-Password"
 ```
 
-- **Web UI**: http://localhost:5173
-- **API Docs (Swagger)**: http://localhost:8000/docs
+Replace the example email and password with your own. Keep `.env` private and never commit API keys or real call data to a public repository.
 
-### Hot-Reload Development Mode
+- **Web app:** http://localhost:5173
+- **API documentation:** http://localhost:8000/docs
 
-When actively editing backend or frontend code, use the dev override so changes reload immediately without rebuilding images:
+For development with hot reload:
 
 ```powershell
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up
 ```
 
----
+## Sample data
 
-## Running From Source
+The repository includes synthetic examples for trying the workflow without using real customer calls:
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -e "backend[audio,rag,reports,dev]"
-docker compose up -d postgres chroma redis
-Push-Location backend
-alembic upgrade head
-python -m app.cli create-admin --email admin@example.test --name "QA Admin" --password "Replace-With-A-Strong-Local-Password"
-uvicorn app.main:app --reload
-```
+- `sample_data/audio/` — synthetic call recording
+- `sample_data/transcripts/` — example transcripts in text, CSV, and JSON formats
+- `sample_data/scorecards/` — starter scorecard
+- `sample_data/compliance_rules/` — starter compliance rules
+- `knowledge_base/` — example sales guidance, product information, and disclosure material
 
-Start the Celery worker in a second terminal (from `backend/`):
+All included recordings, transcripts, and documents are synthetic demo data.
 
-```powershell
-..\.venv\Scripts\Activate.ps1
-celery -A app.workers.celery_app.celery_app worker --loglevel=info --pool=solo
-```
+## Current scope and limitations
 
-Start the frontend in a third terminal (from `frontend/`):
+- Speaker diarization is not integrated yet. Audio transcript segments may have an `unknown` speaker until a reviewer corrects them.
+- The evaluation benchmark uses provisional synthetic labels. It is not evidence of production model accuracy; human-reviewed labels and reference audio/transcripts are needed for a meaningful benchmark.
+- The manager natural-language assistant is not implemented in this MVP.
 
-```powershell
-npm install
-npm run dev
-```
+## Project notes
 
----
+The backend tests are in `backend/tests/`, and the frontend tests are in `frontend/`. The evaluation harness and its notes are in `backend/evaluations/`.
 
-## Included Sample Data
-
-Ready-to-test synthetic files are included so you can try every workflow right away:
-
-- **Knowledge Base** (`knowledge_base/`): `compliance/sample_disclosure.txt`, `products/sample_product.txt`, `sales_sop/first_call_sop.txt`, `sales_scripts/discovery_script.txt`, `objection_handling/pricing_and_timing_objections.txt`
-- **Transcripts** (`sample_data/transcripts/`): `sample_call.csv`, `sample_call.txt`, `synthetic_first_call.json`
-- **Audio** (`sample_data/audio/`): `synthetic_call.wav`
-- **Scorecard & Compliance** (`sample_data/`): `scorecards/initial.json`, `compliance_rules/initial_rules.json`
-
----
-
-## Tests
-
-```powershell
-# Backend (36 unit & workflow tests)
-Push-Location backend
-..\.venv\Scripts\python.exe -m pytest tests -v
-
-# Frontend production build check
-Push-Location frontend
-npm run build
-```
-
----
-
-## Current Limitations
-
-- **Speaker diarization** (`pyannote.audio`) is not wired yet; audio segments default to `unknown` speaker until corrected by a reviewer.
-- **Evaluation benchmark** (`backend/evaluations/`) currently uses provisional synthetic labels; human-reviewed QA labels, expected RAG source lists, and audio/reference pairs for WER are needed before claiming model accuracy.
-- **Manager natural-language assistant** is not implemented in the MVP.
-
-See [phases.md](phases.md) for the full phase-by-phase roadmap and release gates. All included recordings, transcripts, and documents are synthetic demo data.
+For the project roadmap, see [the phases document](<md files/phases.md>).
