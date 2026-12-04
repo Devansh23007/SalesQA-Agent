@@ -99,4 +99,3 @@ All included recordings, transcripts, and documents are synthetic demo data.
 
 The backend tests are in `backend/tests/`, and the frontend tests are in `frontend/`. The evaluation harness and its notes are in `backend/evaluations/`.
 
-For the project roadmap, see [the phases document](<md files/phases.md>).
