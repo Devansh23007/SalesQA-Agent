@@ -20,6 +20,7 @@ class AuditState(TypedDict, total=False):
     transcript: CanonicalTranscript
     scorecard_id: str
     version: int
+    owner_id: str
     definition: ScorecardDefinition
     sources: list[dict]
     retrieval_error: str | None
@@ -34,20 +35,27 @@ def normalize(state: AuditState) -> AuditState:
 
 
 def retrieval(state: AuditState) -> AuditState:
-    transcript_text = " ".join(segment.text for segment in state["transcript"].segments)[:2500]
-    if not transcript_text:
-        return {"sources": [], "retrieval_error": None}
     definition = state.get("definition")
-    queries = [transcript_text]
+    queries = []
     if definition and getattr(definition, "criteria", None):
-        for criterion in definition.criteria[:8]:
-            queries.append(f"{criterion.name}: {criterion.description} {transcript_text[:500]}")
+        queries.extend(f"{criterion.name}: {criterion.description}" for criterion in definition.criteria[:8])
+    window_words = []
+    for segment in state["transcript"].segments:
+        window_words.extend(segment.text.split())
+    for start in range(0, len(window_words), 80):
+        window = " ".join(window_words[start:start + 80])
+        if window:
+            queries.append(window)
+        if len(queries) >= 12:
+            break
+    if not queries:
+        return {"sources": [], "retrieval_error": None}
     seen: set[tuple] = set()
     merged: list[dict] = []
     try:
         for index, query in enumerate(queries):
-            per_query_limit = 5 if index == 0 else 2
-            for item in retrieve(query, limit=per_query_limit):
+            per_query_limit = 2
+            for item in retrieve(query, owner_id=state["owner_id"], limit=per_query_limit):
                 dedup_key = (item.get("document_id"), item.get("page"), (item.get("text") or "")[:80])
                 if dedup_key not in seen:
                     seen.add(dedup_key)
@@ -114,9 +122,9 @@ audit_graph = builder.compile()
 
 
 def run_audit_workflow(transcript: CanonicalTranscript, scorecard_id: str, version: int, definition: ScorecardDefinition,
-                       on_node: Callable[[str, str], None] | None = None, rules: list[dict] | None = None):
+                       owner_id: str, on_node: Callable[[str, str], None] | None = None, rules: list[dict] | None = None):
     state: AuditState = {"transcript": transcript, "scorecard_id": scorecard_id, "version": version,
-                         "definition": definition, "rules": rules or []}
+                         "definition": definition, "owner_id": owner_id, "rules": rules or []}
     node_order = ("normalize", "retrieve", "audit", "validate", "compliance", "feedback")
     completed: set[str] = set()
     try:

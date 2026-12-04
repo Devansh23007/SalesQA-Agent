@@ -12,4 +12,10 @@ class ScoreChange(BaseModel):
 class ReviewRequest(BaseModel):
     decision: Literal["approve", "reject", "save_draft"]
     changes: list[ScoreChange] = Field(default_factory=list)
-    note: str | None = None
+    note: str | None = Field(default=None, max_length=2000)
+    acknowledge_low_coverage: bool = False
+
+
+class FlagReviewRequest(BaseModel):
+    decision: Literal["confirmed", "dismissed"]
+    note: str = Field(min_length=1, max_length=2000)

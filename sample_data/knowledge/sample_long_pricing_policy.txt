@@ -1,0 +1,15 @@
+FICTIONAL DEMONSTRATION DOCUMENT — HARBORLIGHT CRM
+All company, product, customer, and policy details in this document are invented for a software demonstration. They do not describe a real company or actual prices.
+
+Harborlight CRM: Pricing and quotation policy
+Version: demo-long-1
+
+- No seat price, subscription amount, discount, or contract term is approved in this demonstration policy.
+- Sales representatives must not invent, estimate, or repeat an unapproved price.
+- A quote must be prepared in writing by the authorized pricing team using the confirmed account count and requested term.
+- The written quote is the source of truth for price, discounts, included services, and expiration date.
+- Before requesting a quote, confirm the number of accounts and whether coordinators need accounts.
+- If the customer needs pricing before a meeting, acknowledge the deadline and give a specific follow-up owner and delivery time that can realistically be met.
+- Do not promise a discount or a quote-delivery time that has not been agreed with the pricing team.
+
+For this fictional example, the sales representative may request a quote for fourteen accounts after the customer confirms that count. The policy does not specify what that quote will cost.

@@ -1,15 +1,20 @@
 import subprocess
 import tempfile
+from functools import lru_cache
 from pathlib import Path
 
 from app.core.config import settings
 from app.schemas.transcript import CanonicalTranscript, SourceType, SpeakerRole, TranscriptSegment
 
 
+@lru_cache(maxsize=4)
+def _load_model(model_name: str, device: str, compute_type: str):
+    from faster_whisper import WhisperModel
+    return WhisperModel(model_name, device=device, compute_type=compute_type)
+
+
 def transcribe_audio(path: str, call_id: str) -> CanonicalTranscript:
     """Transcribe locally with faster-whisper; no speaker identity is inferred."""
-    from faster_whisper import WhisperModel
-
     source = Path(path)
     with tempfile.TemporaryDirectory(prefix="salesqa-audio-") as temp_dir:
         normalized = Path(temp_dir) / "normalized.wav"
@@ -21,9 +26,10 @@ def transcribe_audio(path: str, call_id: str) -> CanonicalTranscript:
                                check=True, capture_output=True, text=True, timeout=20)
         duration = float(probe.stdout.strip())
         if duration > settings.max_audio_duration_seconds:
-            raise ValueError(f"Audio exceeds the {settings.max_audio_duration_seconds} second duration limit")
-        model = WhisperModel(settings.transcription_model, device="cpu", compute_type="int8")
-        segments_iter, info = model.transcribe(str(normalized), vad_filter=True)
+            max_minutes = max(1, settings.max_audio_duration_seconds // 60)
+            raise ValueError(f"Audio is longer than {max_minutes} minutes")
+        model = _load_model(settings.transcription_model, settings.transcription_device, settings.transcription_compute_type)
+        segments_iter, info = model.transcribe(str(normalized), vad_filter=True, language=settings.transcription_language)
         segments = []
         clamped_timestamps = 0
         for i, segment in enumerate(segments_iter, 1):
@@ -40,7 +46,7 @@ def transcribe_audio(path: str, call_id: str) -> CanonicalTranscript:
                 speaker_label=None, start_seconds=start, end_seconds=end, text=text,
             ))
     if not segments:
-        raise ValueError("Transcription returned no speech segments")
+        raise ValueError("No speech found in this audio")
     return CanonicalTranscript(call_id=call_id, source_type=SourceType.audio,
         duration_seconds=duration, language=info.language, segments=segments,
         metadata={"transcription_provider": "faster-whisper", "model": settings.transcription_model,

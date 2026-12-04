@@ -1,0 +1,7 @@
+Synthetic demonstration sales playbook
+
+Discovery: Ask open questions about the customer's workflow, then confirm the main issue in the customer's own terms.
+
+Product claims: Explain only capabilities listed in approved product material. Do not promise outcomes that have not been verified.
+
+Next steps: When pricing or product details are unknown, say that they will be confirmed and give a specific follow-up owner and time.

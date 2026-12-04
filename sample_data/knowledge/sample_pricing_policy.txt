@@ -1,0 +1,5 @@
+Synthetic demonstration pricing policy
+
+Sales representatives must not invent or estimate seat prices. Confirm current pricing from an approved quote before sharing it with a customer.
+
+When pricing is unavailable during a call, acknowledge the question and agree on a concrete follow-up time.

@@ -1,9 +1,8 @@
-import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Index, Integer, String, Text, func
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text, func
+from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.base import Base
 
@@ -12,44 +11,22 @@ def new_id() -> str:
     return str(uuid.uuid4())
 
 
-class UserRole(str, enum.Enum):
-    admin = "admin"
-    qa_analyst = "qa_analyst"
-    sales_manager = "sales_manager"
-
-
 class User(Base):
     __tablename__ = "users"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
     full_name: Mapped[str] = mapped_column(String(160))
     password_hash: Mapped[str] = mapped_column(String(255))
-    role: Mapped[UserRole] = mapped_column(Enum(UserRole), default=UserRole.qa_analyst)
-    team_id: Mapped[str | None] = mapped_column(ForeignKey("teams.id"), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-
-
-class Team(Base):
-    __tablename__ = "teams"
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
-    name: Mapped[str] = mapped_column(String(160), unique=True)
-    representatives: Mapped[list["Representative"]] = relationship(back_populates="team")
-
-
-class Representative(Base):
-    __tablename__ = "representatives"
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
-    name: Mapped[str] = mapped_column(String(160))
-    email: Mapped[str | None] = mapped_column(String(320), unique=True, nullable=True)
-    team_id: Mapped[str | None] = mapped_column(ForeignKey("teams.id"), nullable=True)
-    team: Mapped[Team | None] = relationship(back_populates="representatives")
 
 
 class Call(Base):
     __tablename__ = "calls"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
-    representative_id: Mapped[str | None] = mapped_column(ForeignKey("representatives.id"), nullable=True)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    label: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     source_type: Mapped[str] = mapped_column(String(20))
     original_filename: Mapped[str | None] = mapped_column(String(255), nullable=True)
     source_path: Mapped[str | None] = mapped_column(String(1024), nullable=True)
@@ -72,6 +49,7 @@ class TranscriptRevision(Base):
 class Scorecard(Base):
     __tablename__ = "scorecards"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(160))
     version: Mapped[int] = mapped_column(Integer, default=1)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -80,8 +58,9 @@ class Scorecard(Base):
 
 class ProcessingJob(Base):
     __tablename__ = "processing_jobs"
-    __table_args__ = (Index("uq_processing_job_idempotency", "call_id", "job_type", "idempotency_key", unique=True),)
+    __table_args__ = (Index("uq_processing_job_idempotency", "owner_id", "idempotency_key", unique=True),)
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
     call_id: Mapped[str | None] = mapped_column(ForeignKey("calls.id"), nullable=True)
     job_type: Mapped[str] = mapped_column(String(24), default="transcription")
     status: Mapped[str] = mapped_column(String(30), default="queued")
@@ -105,6 +84,7 @@ class ProcessingJob(Base):
 class KnowledgeDocument(Base):
     __tablename__ = "knowledge_documents"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(255))
     category: Mapped[str] = mapped_column(String(80))
     version: Mapped[str] = mapped_column(String(40))
@@ -118,6 +98,7 @@ class KnowledgeDocument(Base):
 class Audit(Base):
     __tablename__ = "audits"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
     call_id: Mapped[str] = mapped_column(ForeignKey("calls.id"), index=True)
     processing_job_id: Mapped[str | None] = mapped_column(ForeignKey("processing_jobs.id"), unique=True, nullable=True)
     scorecard_id: Mapped[str] = mapped_column(ForeignKey("scorecards.id"))
@@ -139,9 +120,11 @@ class Audit(Base):
 class ComplianceRule(Base):
     __tablename__ = "compliance_rules"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(160))
     version: Mapped[int] = mapped_column(Integer, default=1)
     category: Mapped[str] = mapped_column(String(80))
+    rule_type: Mapped[str] = mapped_column(String(20), default="required", server_default="required")
     required_phrase: Mapped[str] = mapped_column(Text)
     severity: Mapped[str] = mapped_column(String(20), default="medium")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)

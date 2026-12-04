@@ -28,21 +28,25 @@ def build_feedback_with_metrics(result: AuditResult) -> tuple[dict, dict[str, in
         from app.services.auditing import _llm_json
         payload = [{"criterion": c.name, "score": c.score, "maximum": c.maximum, "explanation": c.explanation,
                     "evidence": [e.excerpt for e in c.evidence]} for c in opportunities]
-        prompt = (
-            "You are a sales coaching assistant. Given these QA improvement areas and quotes, return JSON with "
-            "'summary' (1-2 concise sentences) and 'next_actions' (object mapping exact criterion name to one "
-            "specific, actionable coaching exercise grounded in the observed behavior). Keep all coaching constructive.\n\n"
-            f"Overall score: {result.overall_score}\nOpportunities: {json.dumps(payload)}"
+        system_instruction = (
+            "You are a sales coaching assistant. Given QA improvement areas and verified quotes, return JSON with "
+            "'next_actions' mapping each exact criterion name to an object with 'action' (one constructive, specific "
+            "coaching exercise) and 'supporting_evidence' (an exact quote copied from that criterion's evidence)."
         )
-        raw, usage = _llm_json(prompt)
-        if isinstance(raw.get("summary"), str) and raw["summary"].strip():
-            fallback["summary"] = raw["summary"].strip()
+        user_content = f"Overall score: {result.overall_score}\nOpportunities: {json.dumps(payload)}"
+        raw, usage = _llm_json(system_instruction, user_content)
         actions = raw.get("next_actions") or {}
         if isinstance(actions, dict):
             for item in fallback["improvements"]:
                 custom = actions.get(item["criterion"])
-                if isinstance(custom, str) and custom.strip():
-                    item["next_action"] = custom.strip()
+                if not isinstance(custom, dict):
+                    continue
+                action = custom.get("action")
+                quote = custom.get("supporting_evidence")
+                if (isinstance(action, str) and action.strip() and isinstance(quote, str)
+                        and quote in item["evidence"]):
+                    item["next_action"] = action.strip()
+                    item["coaching_evidence"] = quote
     except Exception:
         logger.warning("LLM coaching enrichment failed; using deterministic feedback fallback", exc_info=True)
     return fallback, usage, round((time.perf_counter() - started) * 1000)

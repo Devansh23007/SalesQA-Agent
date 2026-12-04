@@ -2,7 +2,7 @@ from fastapi.testclient import TestClient
 
 from app.api.dependencies import current_user
 from app.main import app
-from app.models import User, UserRole
+from app.models import User
 
 
 def test_protected_calls_reject_anonymous_request():
@@ -11,10 +11,13 @@ def test_protected_calls_reject_anonymous_request():
     assert response.json()["error"]["code"] == "http_401"
 
 
-def test_sales_manager_cannot_create_admin_team():
-    app.dependency_overrides[current_user] = lambda: User(id="manager", email="manager@example.test", full_name="Manager", password_hash="x", role=UserRole.sales_manager, team_id="team-1")
+def test_team_and_user_management_endpoints_are_removed():
+    user = User(id="owner", email="owner@example.test", full_name="Owner", password_hash="x")
+    app.dependency_overrides[current_user] = lambda: user
     try:
-        response = TestClient(app).post("/api/v1/teams", json={"name":"Unauthorized"})
+        client = TestClient(app)
+        assert client.get("/api/v1/teams").status_code == 404
+        assert client.get("/api/v1/representatives").status_code == 404
+        assert client.get("/api/v1/users").status_code == 404
     finally:
         app.dependency_overrides.clear()
-    assert response.status_code == 403

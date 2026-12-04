@@ -1,0 +1,37 @@
+FICTIONAL DEMONSTRATION DOCUMENT — HARBORLIGHT CRM
+All company, product, customer, and policy details in this document are invented for a software demonstration. They do not describe a real product.
+
+Harborlight CRM: Sales discovery and approved product guidance
+Version: demo-long-1
+
+Discovery
+- Ask how a lead currently moves from first contact to follow-up.
+- Ask which people enter, assign, and work leads.
+- Ask what happens when the assigned salesperson is unavailable.
+- Confirm the customer's desired outcomes in the customer's own words before presenting product features.
+- Separate confirmed needs from assumptions. Do not state that a problem caused a specific revenue loss unless the customer provides evidence.
+
+Documented demonstration capabilities
+- A shared lead queue can show lead ownership and follow-up status.
+- Users can add notes to a shared lead record.
+- Reminders can support a planned follow-up.
+- A dashboard can group leads by owner and lead age.
+- The product guide describes role-based access: administrators manage workspace settings, while sales representatives work with assigned leads.
+- A standard CSV template is available for an import review. Field mapping must be checked against a sample file before promising that every customer field will transfer.
+
+Claims that are not approved
+- The current demonstration guide does not list SMS messaging or an automatic dialer as supported features.
+- Duplicate detection and merge behavior are not specified in this guide.
+- Location-based dashboard access or filtering is not specified.
+- A maximum monthly lead volume is not specified.
+- Do not promise an integration, migration outcome, data-retention term, security certification, or product behavior unless it is present in a current approved document.
+
+Objections and follow-up
+- Acknowledge the concern, answer only from approved product material, and state clearly when the answer is not documented.
+- Record every open question with an owner and a target response time.
+- When a feature is not confirmed, offer to ask the product specialist. Do not turn a possibility into a commitment.
+- Send only anonymized sample data for an import review. Do not request real customer personal information for a demo.
+
+Next steps
+- Before ending, recap the customer's goals, confirmed capabilities, unresolved questions, owner for each action, and a specific due date or meeting time.
+- Share the standard CSV template and approved product guide after the call when requested.

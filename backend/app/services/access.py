@@ -2,24 +2,19 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Audit, Call, Representative, User, UserRole
+from app.models import Audit, Call, User
 
 
 def accessible_call(db: Session, call_id: str, user: User) -> Call:
-    query = select(Call).where(Call.id == call_id)
-    if user.role == UserRole.sales_manager:
-        if not user.team_id:
-            raise HTTPException(403, "Sales manager has no assigned team")
-        query = query.join(Representative, Call.representative_id == Representative.id).where(Representative.team_id == user.team_id)
-    call = db.scalar(query)
-    if not call:
-        raise HTTPException(404, "Call not found")
-    return call
+    return get_owned_or_404(db, Call, call_id, user)
 
 
 def accessible_audit(db: Session, audit_id: str, user: User) -> Audit:
-    audit = db.get(Audit, audit_id)
-    if not audit:
-        raise HTTPException(404, "Audit not found")
-    accessible_call(db, audit.call_id, user)
-    return audit
+    return get_owned_or_404(db, Audit, audit_id, user)
+
+
+def get_owned_or_404(db: Session, model, record_id: str, user: User):
+    record = db.scalar(select(model).where(model.id == record_id, model.owner_id == user.id))
+    if record is None or getattr(record, "deleted_at", None) is not None:
+        raise HTTPException(404, f"{model.__name__} not found")
+    return record

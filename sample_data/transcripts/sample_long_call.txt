@@ -1,0 +1,38 @@
+Sales Rep: Hi Maya, thanks for making time. I’m Jordan with Harborlight CRM. This demonstration call may be recorded for quality review. Before we start, is now still a good time for about thirty minutes?
+Customer: Yes, that works. I’m the sales operations lead at Alder & Pine Home Goods. I asked for the call because our inbound leads are falling through the cracks.
+Sales Rep: I’m glad you raised that. Could you walk me through what happens from the moment a new lead comes in until someone follows up?
+Customer: Most leads come from our website or from store events. The website sends an email to a shared inbox. At the end of the day, one of the coordinators copies the lead into a spreadsheet and assigns it to a salesperson. Event leads get entered when the team has time.
+Sales Rep: So there are two entry paths, and both depend on someone moving information into a spreadsheet before the salesperson sees it. What tends to happen after assignment?
+Customer: The salesperson is supposed to call within a day and add a note. Some people keep notes in the spreadsheet, some use their own documents, and some forget to update anything. Managers cannot tell which leads still need attention.
+Sales Rep: When a lead is missed, what is the impact on your team or on the customer?
+Customer: We cannot prove every missed lead became a lost sale, but managers estimate ten to fifteen leads a week do not get a timely first call. We have twelve salespeople across two locations, and two coordinators handle the inbox and event list.
+Sales Rep: That sounds frustrating. You have a coordination problem before the first call and a visibility problem afterward. Is improving first-response time the main outcome you want, or is there another priority?
+Customer: First response is the biggest one. We also need managers to see the history when a salesperson is away, without asking everyone to forward files.
+Sales Rep: Let me check I have the goals right: get each new lead into a shared process, make the owner and next action clear, and let managers see the history. Is that accurate?
+Customer: Yes. We would also like to know whether the system can send automatic text messages. A competitor told us that was included.
+Sales Rep: I do not want to guess about that. Harborlight’s approved product guide says the shared queue supports lead ownership, reminders, follow-up status, and a dashboard by owner and lead age. It does not list text messaging or an automatic dialer as supported features, so I would not represent those as available.
+Customer: That is helpful. If there is no texting, the salesperson can still call from their phone and record what happened?
+Sales Rep: The guide confirms that a user can update the lead’s follow-up status and add notes in the shared record. It does not describe calling from inside Harborlight. Based on the documented workflow, the team would place calls using its current phone process and then record the outcome in Harborlight.
+Customer: We currently use a spreadsheet with fields for name, phone, source, assigned person, and last-contact date. Would we need to start from scratch?
+Sales Rep: The playbook says Harborlight can import a CSV using its standard template. I can send you that template so we can compare it with your columns. I cannot promise every field will map until the implementation specialist reviews a sample file.
+Customer: That sounds reasonable. What happens if the same person submits the website form twice?
+Sales Rep: I do not have an approved answer about duplicate matching rules, so I should not promise how those records are merged. I’ll put that on the follow-up list for the product specialist and ask for the documented behavior.
+Customer: Good. Our managers will also ask about permissions. We do not want every salesperson changing team settings.
+Sales Rep: The approved guide describes role-based access: administrators manage workspace settings, and sales representatives work with their assigned leads. I can share that guide. For details about permission exceptions or your specific setup, I’ll ask the specialist to confirm them before we make a decision.
+Customer: We have two locations. Can a manager see the leads for both locations?
+Sales Rep: The guide confirms a dashboard by lead owner and lead age, but it does not specify location-based access or filtering. I’ll mark that as an open question rather than assume the dashboard supports it.
+Customer: Please do. We have roughly five hundred inbound leads per month during the busy season. Does that create a limit?
+Sales Rep: I cannot find an approved volume limit in the material I have. I’ll ask for the documented capacity guidance using your estimate of five hundred leads per month and the twelve salesperson accounts.
+Customer: What does the product cost per person? We have a budget meeting next week.
+Sales Rep: I do not have an approved price list or quote, and our pricing policy says not to estimate seat prices or discounts. Pricing depends on the seat count and term in an approved written quote. I can request a quote for twelve salespeople and two coordinators, but I’ll need you to confirm whether the coordinators need paid accounts.
+Customer: Include fourteen for now. We can adjust after we see the options. We would need the quote before Friday morning.
+Sales Rep: Understood. I’ll request a written quote for fourteen accounts and send it by Thursday at 3 PM, which gives you time before Friday’s meeting. The quote will be the source of truth for price and any term options.
+Customer: That works. Can you send the CSV template and the guide too?
+Sales Rep: Yes. I’ll send the CSV template and the approved product guide after this call. I’ll also send the written answers for text messaging, duplicate matching, location permissions, and monthly lead capacity once the product specialist confirms them.
+Customer: Great. We can prepare a small sample spreadsheet before the next meeting.
+Sales Rep: That will help. If you send a sample with personal information removed, the specialist can check the column mapping. We will not treat that sample as a production import.
+Customer: Good point. We can remove names and phone numbers and leave a few example rows with fake values.
+Sales Rep: Perfect. To recap: your team wants faster first response, shared ownership and notes, manager visibility, and a clear import path. I’ll send the template and guide today, request the fourteen-account quote by Thursday at 3 PM, and follow up on the four open product questions before our next meeting.
+Customer: Yes, that covers it. Please send the calendar invite for next Monday afternoon.
+Sales Rep: I’ll send an invite for Monday at 2 PM today. If that time conflicts, reply to the invitation and I’ll offer another slot. Thanks for explaining your process, Maya.
+Customer: Thanks, Jordan. Talk to you next week.

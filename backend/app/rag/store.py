@@ -1,5 +1,7 @@
 from datetime import datetime, timezone
+from functools import lru_cache
 import re
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 from app.core.config import settings
@@ -18,11 +20,19 @@ def _lexical_overlap(query: str, text: str) -> float:
     return len(q_tokens & t_tokens) / len(q_tokens)
 
 
-def _collection():
+@lru_cache(maxsize=8)
+def _cached_collection(chroma_url: str, collection_name: str):
     import chromadb
-    client = chromadb.HttpClient(host=settings.chroma_url.split("://")[-1].split(":")[0],
-                                 port=int(settings.chroma_url.rsplit(":", 1)[1].split("/")[0]))
-    return client.get_or_create_collection(settings.chroma_collection)
+    parsed = urlsplit(chroma_url)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise ValueError("CHROMA_URL must be an http(s) URL with a host")
+    client = chromadb.HttpClient(host=parsed.hostname,
+        port=parsed.port or (443 if parsed.scheme == "https" else 8000), ssl=parsed.scheme == "https")
+    return client.get_or_create_collection(collection_name)
+
+
+def _collection():
+    return _cached_collection(settings.chroma_url, settings.chroma_collection)
 
 
 def _embedder():
@@ -35,13 +45,13 @@ def _embedder():
 
 def index_document(document: KnowledgeDocument) -> int:
     collection = _collection()
-    collection.delete(where={"document_id": document.id})
+    collection.delete(where={"$and": [{"document_id": document.id}, {"owner_id": document.owner_id}]})
     pieces, metas, ids = [], [], []
     for page_text, page_no in extract_text(document.source_path):
         for index, chunk in enumerate(chunk_text(page_text)):
             pieces.append(chunk)
             ids.append(f"{document.id}:{page_no or 0}:{index}:{uuid4().hex[:6]}")
-            metas.append({"document_id": document.id, "document_name": document.name,
+            metas.append({"document_id": document.id, "owner_id": document.owner_id, "document_name": document.name,
                 "version": document.version, "category": document.category, "page": page_no or 0,
                 "status": document.status,
                 "effective_from": document.effective_from.isoformat() if document.effective_from else "",
@@ -58,11 +68,15 @@ def approve_and_index(document: KnowledgeDocument) -> int:
     return index_document(document)
 
 
-def delete_document(document_id: str) -> None:
-    _collection().delete(where={"document_id": document_id})
+def delete_document(document_id: str, owner_id: str) -> None:
+    _collection().delete(where={"$and": [{"document_id": document_id}, {"owner_id": owner_id}]})
 
 
-def retrieve(query: str, limit: int = 5) -> list[dict]:
+def delete_owner(owner_id: str) -> None:
+    _collection().delete(where={"owner_id": owner_id})
+
+
+def retrieve(query: str, owner_id: str, limit: int = 5) -> list[dict]:
     if limit <= 0:
         return []
     collection = _collection()
@@ -72,25 +86,39 @@ def retrieve(query: str, limit: int = 5) -> list[dict]:
     fetch_limit = max(limit * 4, limit)
     if isinstance(total, int) and total > 0:
         fetch_limit = min(total, fetch_limit)
-    vector = _embedder().encode([query]).tolist()[0]
-    result = collection.query(query_embeddings=[vector], n_results=fetch_limit, where={"status": "approved"})
-    docs = result.get("documents", [[]])[0]
-    metas = result.get("metadatas", [[]])[0]
-    distances = result.get("distances", [[]])[0]
+    words = query.split()
+    query_variants = [" ".join(words[index:index + 140]) for index in range(0, max(len(words), 1), 110)]
+    query_variants = [variant for variant in query_variants if variant] or [query]
+    vectors = _embedder().encode(query_variants).tolist()
+    result = collection.query(query_embeddings=vectors, n_results=fetch_limit,
+                              where={"$and": [{"status": "approved"}, {"owner_id": owner_id}]})
     now = datetime.now(timezone.utc)
-    results = []
-    for text, meta, distance in zip(docs, metas, distances):
-        starts = datetime.fromisoformat(meta["effective_from"]) if meta.get("effective_from") else None
-        ends = datetime.fromisoformat(meta["effective_to"]) if meta.get("effective_to") else None
-        if starts and starts.tzinfo is None:
-            starts = starts.replace(tzinfo=timezone.utc)
-        if ends and ends.tzinfo is None:
-            ends = ends.replace(tzinfo=timezone.utc)
-        if (starts and starts > now) or (ends and ends < now):
-            continue
-        vector_score = 1 / (1 + distance)
-        lexical_score = _lexical_overlap(query, text)
-        blended = round(0.7 * vector_score + 0.3 * lexical_score, 4)
-        results.append({**meta, "source_id": meta["document_id"], "text": text, "relevance": blended})
+    best: dict[tuple, dict] = {}
+    for query_index, variant in enumerate(query_variants):
+        docs = result.get("documents", [[]])[query_index]
+        metas = result.get("metadatas", [[]])[query_index]
+        distances = result.get("distances", [[]])[query_index]
+        for text, meta, distance in zip(docs, metas, distances):
+            starts = datetime.fromisoformat(meta["effective_from"]) if meta.get("effective_from") else None
+            ends = datetime.fromisoformat(meta["effective_to"]) if meta.get("effective_to") else None
+            if starts and starts.tzinfo is None:
+                starts = starts.replace(tzinfo=timezone.utc)
+            if ends and ends.tzinfo is None:
+                ends = ends.replace(tzinfo=timezone.utc)
+            if (starts and starts > now) or (ends and ends < now):
+                continue
+            vector_score = 1 / (1 + distance)
+            lexical_score = _lexical_overlap(variant, text)
+            blended = round(0.7 * vector_score + 0.3 * lexical_score, 4)
+            if blended < settings.rag_min_relevance:
+                continue
+            document_id = meta.get("document_id")
+            if not document_id:
+                continue
+            key = (document_id, meta.get("page"), text)
+            candidate = {**meta, "source_id": document_id, "text": text, "relevance": blended}
+            if key not in best or blended > best[key]["relevance"]:
+                best[key] = candidate
+    results = list(best.values())
     results.sort(key=lambda item: item["relevance"], reverse=True)
     return results[:limit]
